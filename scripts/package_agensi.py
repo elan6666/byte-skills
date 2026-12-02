@@ -19,7 +19,7 @@ def main():
     names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
     names = sorted(n for n in names if n and not n.startswith(('tests/', '.github/')))
     skills = sorted(p.parent.name for p in (ROOT / 'skills').glob('*/SKILL.md'))
-    if len(skills) != 14 or 'byte-bridge' not in skills:
+    if skills != ['byte-bridge', 'byte-do']:
         raise ValueError('Update the release catalog before packaging a changed skill set')
     subprocess.run(['python3', 'scripts/build_bridge_runtime.py', '--check'], cwd=ROOT, check=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)

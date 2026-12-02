@@ -97,7 +97,7 @@ repair and return on its own verified route. A one-time worker permission grant
 stays local to that task.
 
 For a reusable local workflow with custom steps, loops, acceptance and role
-bindings, use [$byte-workflow](../byte-workflow/SKILL.md). Its pinned definition
+bindings, use [$byte-workflow](references/modes/byte-workflow.md). Its pinned definition
 and engine-managed state take precedence over ad hoc phase descriptions.
 When the user explicitly requests persistent goal pursuit, enter the
 [goal loop](../byte-workflow/references/format.md#goal-loop). Prefer the current
@@ -184,3 +184,21 @@ files for ordinary work or claim universal app hooks or native permissions.
 ## Source And Updates
 
 Canonical repository: [elan6666/byte-skills](https://github.com/elan6666/byte-skills). Use its current `main` branch when checking for or installing updates.
+
+<!-- CONSOLIDATED_BYTE_MODES -->
+## Consolidated Byte Sub-Modes (Lossless)
+
+To keep top-level skill context compact across harnesses while preserving 100% of capabilities and script paths, the 12 Byte sub-modes are consolidated here and read on demand (original folders and `scripts/` remain intact alongside `byte-do`):
+
+- `byte-auto`: Use the Byte workflow for end-to-end completion of a multi-stage project request. — see [byte-auto.md](references/modes/byte-auto.md) (scripts preserved in `../byte-auto/`)
+- `byte-brainstorm`: Generate and compare distinct product, feature, or strategy directions. Use when the user explicitly asks to brainstorm, expand options, or escape a prematurely fixed solution. — see [byte-brainstorm.md](references/modes/byte-brainstorm.md) (scripts preserved in `../byte-brainstorm/`)
+- `byte-build`: Implement a requested deliverable within an existing Byte workflow or execution plan. — see [byte-build.md](references/modes/byte-build.md) (scripts preserved in `../byte-build/`)
+- `byte-design-supervise`: Coordinate a main chat and separate supervisor through Byte Bridge for training or ablations expected to last about an hour or outlive the main turn, within each native client's supported mode. Short bounded waits belong to the same-task subagent route. — see [byte-design-supervise.md](references/modes/byte-design-supervise.md) (scripts preserved in `../byte-design-supervise/`)
+- `byte-discuss`: Discuss product or project requirements and tradeoffs when the user wants to settle direction before implementation. — see [byte-discuss.md](references/modes/byte-discuss.md) (scripts preserved in `../byte-discuss/`)
+- `byte-future`: Record a project idea for later when the user requests deferral without implementation. — see [byte-future.md](references/modes/byte-future.md) (scripts preserved in `../byte-future/`)
+- `byte-plan`: Create a project execution plan or roadmap when planning is the requested deliverable. — see [byte-plan.md](references/modes/byte-plan.md) (scripts preserved in `../byte-plan/`)
+- `byte-relay`: Maintain local Byte identity, ownership, handoff records and evidence, including legacy relay projects. Use byte-bridge for live cross-chat connection, delegation, supervision and result delivery. — see [byte-relay.md](references/modes/byte-relay.md) (scripts preserved in `../byte-relay/`)
+- `byte-research`: Investigate a scientific question or a product decision using relevant evidence. — see [byte-research.md](references/modes/byte-research.md) (scripts preserved in `../byte-research/`)
+- `byte-review`: Review a Byte project, plan, or deliverable for material issues and readiness. — see [byte-review.md](references/modes/byte-review.md) (scripts preserved in `../byte-review/`)
+- `byte-status`: Inspect progress, blockers, and remaining work in a Byte project. — see [byte-status.md](references/modes/byte-status.md) (scripts preserved in `../byte-status/`)
+- `byte-workflow`: Use when defining or running a saved workflow with roles and acceptance. — see [byte-workflow.md](references/modes/byte-workflow.md) (scripts preserved in `../byte-workflow/`)
