@@ -195,15 +195,20 @@ export function createWorkbench({
         const file = scoped(p.root, a.path);
         if (!statSync(file).isFile() || statSync(file).size > 8 * 1024 * 1024)
           throw Error("产物不是文件或超过8MB预览上限");
+        const preview = url.searchParams.get("preview");
+        const imageType = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" }[extension];
+        if (preview !== null && (preview !== a.sha256 || !imageType)) throw Error("预览与登记图片不匹配");
         const bytes = readFileSync(file);
         if (hash(bytes) !== a.sha256)
           throw Error("产物已变化，SHA-256与登记结果不符");
         const binary = [".png", ".jpg", ".jpeg", ".pdf"].includes(extension);
         res.writeHead(200, {
-          "Content-Type": binary
+          "Content-Type": preview !== null ? imageType : binary
             ? "application/octet-stream"
             : "text/plain; charset=utf-8",
-          "Content-Disposition": binary ? "attachment" : "inline",
+          "Content-Disposition": binary && preview === null ? "attachment" : "inline",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "sandbox; default-src 'none'",
           "Cache-Control": "no-store",
         });
         return res.end(bytes);

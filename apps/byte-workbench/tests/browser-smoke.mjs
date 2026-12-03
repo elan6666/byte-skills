@@ -1,5 +1,6 @@
 // Optional real Chromium test. CHROME_BIN must point to an installed browser.
 // Uses Node's CDP/WebSocket support; no Playwright/Puppeteer dependency.
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
@@ -16,6 +17,10 @@ mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), "byte-office-browser-"));
 const f = fixture();
 nativeFixture(f);
+f.task("earlier-task", "verified", 3);
+const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBesAAAAASUVORK5CYII=', 'base64');
+writeFileSync(join(f.root, 'reports/check.png'), image);
+f.artifacts([{project_id:f.projectId, relative_path:'reports/check.png', sha256:createHash('sha256').update(image).digest('hex')}]);
 const server = createWorkbench({
   home: f.home,
   roots: [f.root, f.other],
@@ -171,12 +176,12 @@ try {
   await evaluate("document.querySelector('#wb-members .wb-member-info button').click()");
   assert.equal(await evaluate("document.querySelectorAll('#wb-members .wb-profile').length"), 1);
   await evaluate("document.querySelector('#wb-tab-graph').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.wb-graph-node').length"), 3);
-  await evaluate("document.querySelector('.wb-graph-node').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))");
-  assert.equal(await evaluate("document.querySelector('#detail h2').textContent"), "实验设计与核心实现");
-  await evaluate("document.querySelector('#close-inspector').click()");
+  await until("!!document.querySelector('.ns-jelly-card')", "graph clusters");
+  await evaluate("document.querySelector('.ns-jelly-card').click()");
+  await until("!!document.querySelector('.ns-tree-view')", "graph drilldown");
+  await evaluate("document.querySelector('.ns-back-btn').click()");
   await shot("graph");
-  checks.push("Default overview, searchable lanes, cross-view member filter and keyboard graph profile");
+  checks.push("Default overview, searchable lanes, cross-view member filter and graph drilldown");
   await evaluate("document.querySelector('#wb-tab-office').click()");
   await shot("demo-office");
   assert.equal(
@@ -305,19 +310,34 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('.wb-lane[data-state=active] .wb-record').length"), 1);
   await evaluate("document.querySelector('.wb-lane[data-state=active] .wb-record').click()");
   await until("document.querySelector('.task-history')?.childElementCount > 0", "exact SQLite task history");
+  assert.match(await evaluate("document.querySelector('.task-deliveries').textContent"), /message-1/);
+  await evaluate("document.querySelector('.task-preview').open=true");
+  await until("document.querySelector('.task-preview img')?.naturalWidth === 1", "verified screenshot renders");
+  const imageUrl = await evaluate("document.querySelector('.task-preview img').src");
+  const staleImage = new URL(imageUrl);
+  staleImage.searchParams.set("preview", "stale");
+  assert.equal((await fetch(staleImage)).status, 400);
+  await shot("execution-record");
   await evaluate("document.querySelector('#tasks-panel').open=false");
   await evaluate(`(()=>{const button=[...document.querySelectorAll('.mission-actions button')].find(b=>b.textContent.includes('新建任务方案'));button.click();
     document.querySelector('[aria-label="任务名称"]').value='受控验证方案';
     document.querySelector('[aria-label="目标与方案"]').value='验证跨视图保存';
     document.querySelector('[aria-label="执行步骤（每行一步）"]').value='保存证据';
+    document.querySelectorAll('.mission-related input').forEach(input => input.click());
     document.querySelector('.mission-editor button').click();})()`);
   await until("document.querySelector('.wb-lane[data-state=todo] .wb-record strong')?.textContent==='受控验证方案'", "saved plan on board");
   await evaluate("document.querySelector('.wb-lane[data-state=todo] .wb-record').click()");
   await until("!!document.querySelector('.mission-step')", "board opens exact plan details");
+  assert.equal(await evaluate("document.querySelectorAll('[data-execution-id]').length"), 2);
+  await evaluate("document.querySelector('[data-execution-id=earlier-task]').click()");
+  await until("document.querySelector('.task-history')?.textContent.includes('earlier-task')", "first linked execution shows its own history");
+  assert.equal(await evaluate("!!document.querySelector('.task-preview')"), false);
+  await evaluate("document.querySelector('[data-execution-id=task-1]').click()");
+  await until("document.querySelector('#tasks-panel').open && document.querySelector('.task-history')?.textContent.includes('task-1')", "linked execution opens from plan");
   await evaluate(`(()=>{const row=document.querySelector('.mission-step');row.querySelector('select').value='done';
     row.querySelector('textarea').value=['reports/result.json','reports/check.md'].join(String.fromCharCode(10));
     row.querySelector('button').click();})()`);
-  await until("document.querySelector('.wb-lane[data-state=done] .wb-record strong')?.textContent==='受控验证方案'", "evidence-backed plan status");
+  await until("[...document.querySelectorAll('.wb-lane[data-state=done] .wb-record strong')].some(title => title.textContent === '受控验证方案')", "evidence-backed plan status");
   await until("document.querySelector('.mission-step textarea')?.value.split(String.fromCharCode(10)).length===2", "multiple saved evidence references");
   await evaluate("window.scrollTo(0,0)");
   checks.push("Board opens exact Bridge history and saves plan status with multiple evidence references");
@@ -329,12 +349,12 @@ try {
     [...editor.querySelectorAll('.mission-checks')].at(-1).querySelector('input').checked=true;
     editor.querySelector('button').click();})()`);
   await until("document.querySelector('.mission-editor').hidden", "collaboration saved");
-  await evaluate("document.querySelector('#wb-tab-graph').click()");
-  assert.equal(await evaluate("document.querySelectorAll('.wb-edge.planned').length"), 1);
-  assert.equal(await evaluate("document.querySelectorAll('.wb-edge.bridge').length"), 1);
   await evaluate("document.querySelector('#wb-tab-overview').click()");
   assert.equal(await evaluate("document.querySelectorAll('.wb-thread').length"), 2);
-  checks.push("Explicit collaboration plan and actual Bridge history display as separate graph edges and threads");
+  const threads = await evaluate("[...document.querySelectorAll('.wb-thread summary')].map(node => node.textContent)");
+  assert(threads.some(text => text.includes('合作登记')));
+  assert(threads.some(text => text.includes('Bridge 交接')));
+  checks.push("Explicit collaboration plans and actual Bridge history have distinct threads");
   await evaluate("document.querySelector('#wb-tab-office').click()");
   await evaluate(
     "document.querySelector('[data-session=\"catalog:codex:child-session\"]').click()",
@@ -353,7 +373,7 @@ try {
     "document.querySelector('.desk-search').value='';document.querySelector('.desk-search').dispatchEvent(new Event('input'))",
   );
   checks.push("Conversation search");
-  f.task("task-1", "needs_input", 2);
+  f.task("task-1", "needs_input", 4);
   await until(
     "document.querySelector('#attention-count').textContent==='1'",
     "SSE task change",
@@ -381,7 +401,9 @@ try {
   );
   await evaluate("document.querySelector('#close-inspector').click();document.querySelector('#wb-tab-board').click()");
   await until(taskRow + "?.textContent.includes('需要输入')", "SSE task changes board lanes");
-  checks.push("A Bridge state change moves the live record into the attention lane");
+  assert.match(await evaluate(taskRow + ".textContent"), /补充所需信息/);
+  await until("document.querySelector('.task-history').textContent.includes('等待输入')", "selected history follows SSE");
+  checks.push("Linked execution, verified image preview, next handler and live task history");
   await evaluate("document.querySelector('#wb-tab-overview').click()");
   await call("Emulation.setDeviceMetricsOverride", {
     width: 390,
@@ -476,7 +498,8 @@ try {
         expected.tasks.length + (expected.board?.items.length ?? 0));
       await shot("live-board");
       await evaluate("document.querySelector('#wb-tab-graph').click()");
-      assert.equal(await evaluate("document.querySelectorAll('.wb-graph-node').length"), expected.sessions.length);
+      const graph = await (await fetch(new URL("/api/neural-swarm?project=" + encodeURIComponent(expected.project.id), url))).json();
+      await until("document.querySelector('.ns-core-title')?.textContent === " + JSON.stringify(graph.core.title), "live project graph");
       await shot("live-graph");
       checks.push(
         "Actual selected project matches the live API across overview, board and graph",

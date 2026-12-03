@@ -29,7 +29,7 @@ function statusFromSteps(steps) {
   return "todo";
 }
 
-export function mountMission({ root, api, onSnapshot, toast }) {
+export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
   let snapshot, epoch = 0, pickerRevision, lastItems, saving = false;
   const picker = el("section", "mission-picker");
   picker.hidden = true;
@@ -147,6 +147,24 @@ export function mountMission({ root, api, onSnapshot, toast }) {
     steps.input.value = item?.steps.map((step) => step.title).join("\n") ?? "";
     acceptance.input.value = item?.acceptance.join("\n") ?? "";
     editor.append(title.label, objective.label, steps.label, acceptance.label);
+    const related = new Set(item?.relatedBridgeTaskIds ?? []);
+    const records = new Map(snapshot.tasks.map(task => [task.id, task]));
+    if (records.size || related.size) {
+      const group = el("details", "mission-related");
+      group.append(el("summary", "", "关联已有执行记录"));
+      for (const id of new Set([...related, ...records.keys()])) {
+        if (id === item?.bridgeTaskId) continue;
+        const label = el("label", "mission-session");
+        const check = el("input");
+        check.type = "checkbox";
+        check.checked = related.has(id);
+        check.onchange = () => check.checked ? related.add(id) : related.delete(id);
+        const task = records.get(id);
+        label.append(check, el("span", "", task?.goal ?? "历史记录"), el("small", "mono", id));
+        group.append(label);
+      }
+      editor.append(group);
+    }
     editor.append(button("保存任务方案", async () => {
       const nextSteps = lines(steps.input.value).map((name, index) => {
         const old = item?.steps[index];
@@ -159,6 +177,7 @@ export function mountMission({ root, api, onSnapshot, toast }) {
         title: title.input.value.trim(),
         objective: objective.input.value.trim(),
         status: changedSteps ? statusFromSteps(nextSteps) : item.status,
+        ...(related.size || item?.relatedBridgeTaskIds ? { relatedBridgeTaskIds: [...related] } : {}),
         participants: item?.participants ?? [],
         acceptance: lines(acceptance.input.value),
         steps: nextSteps,
@@ -219,6 +238,12 @@ export function mountMission({ root, api, onSnapshot, toast }) {
     title.input.focus({ preventScroll: true });
   }
 
+  function describeExecution(entry) {
+    const id = entry.dataset.executionId;
+    const task = snapshot.tasks.find(record => record.id === id);
+    entry.textContent = task ? [task.label || task.state, task.goal, id].join(" · ") : id;
+  }
+
   function renderPlan(item) {
     const card = el("details", "mission-item");
     card.dataset.planId = item.id;
@@ -232,6 +257,16 @@ export function mountMission({ root, api, onSnapshot, toast }) {
     card.ontoggle = () => {
       if (!card.open || content.childElementCount) return;
       content.append(el("p", "", item.objective));
+      const executions = new Set([...(item.relatedBridgeTaskIds ?? []), item.bridgeTaskId].filter(Boolean));
+      if (executions.size) {
+        content.append(el("h4", "", "关联执行记录"));
+        for (const id of executions) {
+          const entry = button(id, () => onExecution(id));
+          entry.dataset.executionId = id;
+          describeExecution(entry);
+          content.append(entry);
+        }
+      }
       if (item.acceptance.length) {
         const acceptance = el("ul");
         for (const condition of item.acceptance) acceptance.append(el("li", "", condition));
@@ -287,7 +322,10 @@ export function mountMission({ root, api, onSnapshot, toast }) {
       actions.hidden = Boolean(next.demo);
       todos.hidden = Boolean(next.demo) && !items.length;
       const signature = JSON.stringify(items);
-      if (signature === lastItems) return;
+      if (signature === lastItems) {
+        list.querySelectorAll("[data-execution-id]").forEach(describeExecution);
+        return;
+      }
       lastItems = signature;
       const previous = new Map([...list.querySelectorAll("details[data-plan-id]")].map((card) => [card.dataset.planId, card.open]));
       list.replaceChildren(...items.map((item) => {

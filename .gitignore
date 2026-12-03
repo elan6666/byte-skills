@@ -12,3 +12,6 @@ packages/byte-bridge/coverage/
 
 # Local video production: source media, screenshots, audio, renders and delivery packages.
 /video/
+
+# Local browser smoke screenshots
+apps/byte-workbench/browser-results/

@@ -9,13 +9,25 @@ const button = (label, action) => {
 };
 const attention = new Set(['needs_input','failed','result_reported','cancel_requested']);
 const finished = new Set(['verified','main_continued','cancelled']);
+export function taskFollowup(task) {
+  const reviewer = task.returnTo || task.source;
+  switch (task.state) {
+    case 'result_reported': return { owner: reviewer, text: '按验收条件核对返回产物' };
+    case 'needs_input': return { owner: reviewer, text: '查看执行会话的请求，补充所需信息' };
+    case 'failed': return { owner: task.source, text: '核对失败记录和已有产物，再决定如何继续' };
+    case 'cancel_requested': return { owner: task.target, text: '核对执行是否已停止' };
+    default: return null;
+  }
+}
 export function mergeHistory(existing, incoming) {
   const events = new Map(existing.map(e => [e.seq,e]));
   for (const event of incoming) if (!events.has(event.seq)) events.set(event.seq,event);
   return [...events.values()].sort((a,b) => b.seq-a.seq);
 }
-export function mountWorklog({api, element, toast}) {
+export function mountWorklog({api, element, formatEvent, transportNames, observationNames, toast}) {
   let snapshot, epoch=0, querySeq=0, historySeq=0, taskId=null, history=[], cursor=null, hasMore=false, historyBusy=false;
+  let detailSignature = '';
+  const openPreviews = new Set();
   const tasks = el('details','support-panel worklog'); tasks.id='tasks-panel';
   tasks.append(el('summary','','▤ 任务台 · 按任务查看进度与历史'));
   const tools=el('div','worklog-tools'), search=el('input'), filter=el('select');
@@ -101,13 +113,47 @@ export function mountWorklog({api, element, toast}) {
     const oldScroll = detail.querySelector('.task-history')?.scrollTop || 0;
     detail.replaceChildren(el('h3','',task.goal),el('p','small','任务状态：'+(task.label||task.state)),
       el('p','small',`主会话：${who(task.source)?.title || task.source} → 执行：${who(task.target)?.title || task.target}`));
+    const followup = taskFollowup(task);
+    if (followup) detail.append(el('p','worklog-warning',followup.text + ' · ' + (who(followup.owner)?.title || followup.owner || '会话待核对')));
+    const deliveries = snapshot.deliveries.filter(entry => entry.taskId === task.id);
+    if (deliveries.length) {
+      detail.append(el('h4','','近期交接'));
+      const messages = el('ul', 'task-deliveries');
+      for (const entry of deliveries) {
+        const line = el('li');
+        const labels = {task:'派单', needs_input:'请求输入', result:'结果', progress:'进度', return:'返还'};
+        line.append(el('strong','',labels[entry.kind] || entry.kind), el('span','mono',entry.id));
+        const status = [transportNames[entry.state] || entry.state, observationNames[entry.observation]];
+        line.append(el('small','',status.filter(Boolean).join(' · ')));
+        if (entry.reason || entry.summary) line.append(el('p','',entry.reason || entry.summary));
+        messages.append(line);
+      }
+      detail.append(messages);
+    }
     const checks=el('ul');(task.acceptance||[]).forEach(a=>checks.append(el('li','',a)));detail.append(checks);
     for(const [i,a] of (task.artifacts||[]).entries()) {
       const link=el('a','',a.path+' ↗');link.href='/api/artifact?'+params({task:task.id,index:i});link.target='_blank';link.rel='noopener noreferrer';detail.append(link);
+      if (/\.(png|jpe?g)$/i.test(a.path) && !snapshot.demo) {
+        const preview = el('details','task-preview');
+        preview.append(el('summary','','预览图片'));
+        preview.open = openPreviews.has(a.sha256);
+        preview.ontoggle = () => {
+          if (!preview.isConnected) return;
+          if (preview.open) openPreviews.add(a.sha256);
+          else openPreviews.delete(a.sha256);
+          if (!preview.open || preview.querySelector('img')) return;
+          const img = el('img');
+          img.alt = a.path;
+          img.src = link.href + '&preview=' + encodeURIComponent(a.sha256);
+          img.onerror = () => img.replaceWith(el('p','worklog-warning','图片无法读取，请核对原产物。'));
+          preview.append(img);
+        };
+        detail.append(preview);
+      }
     }
-    detail.append(el('p','small','交接、执行记录、结果、独立核验与主会话继续分别展示。记录不等于当前在线。'));
+    detail.append(el('h4','','执行历史'));
     const rows=el('ol','task-history');
-    for(const e of history)rows.append(el('li','',`#${e.seq} · ${e.kind} · ${e.at || '未记录时间'}`));
+    for(const e of history)rows.append(el('li','',`#${e.seq} · ${formatEvent(e.kind)} · ${e.subjectId} · ${e.at || '未记录时间'}`));
     detail.append(rows);
     rows.scrollTop=oldScroll;
     if(!history.length)detail.append(el('p','small',snapshot.demo?'示例没有完整事件历史。':'尚无该任务的事件记录。'));
@@ -116,7 +162,7 @@ export function mountWorklog({api, element, toast}) {
       const more=button(historyBusy?'读取中…':'加载更早记录',()=>loadHistory(false));more.disabled=historyBusy;detail.append(more);
     }
   }
-  async function openTask(id){taskId=id;history=[];cursor=null;hasMore=true;renderHistory();await loadHistory(true);}
+  async function openTask(id){detailSignature='';openPreviews.clear();taskId=id;history=[];cursor=null;hasMore=true;renderHistory();await loadHistory(true);}
   async function loadHistory(fresh) {
     const version=epoch,id=taskId,run=++historySeq;
     historyBusy=true;renderHistory();
@@ -135,7 +181,20 @@ export function mountWorklog({api, element, toast}) {
     if(snapshot?.project.id!==next.project.id) {
       clear();
     }
-    snapshot=next;renderTasks();if(taskId)renderHistory();
+    snapshot=next;
+    renderTasks();
+    if (!taskId) return;
+    const task = snapshot.tasks.find(item => item.id === taskId);
+    const deliveries = snapshot.deliveries.filter(entry => entry.taskId === taskId);
+    const subjects = new Set([taskId, ...deliveries.map(entry => entry.id)]);
+    const recent = snapshot.events.filter(event => subjects.has(event.subjectId));
+    const names = snapshot.sessions.filter(s => [task.source,task.target,task.returnTo].includes(s.id)).map(s => s.title);
+    const signature = JSON.stringify([task, deliveries, recent, names]);
+    if (signature !== detailSignature) {
+      detailSignature = signature;
+      history = mergeHistory(history, recent);
+      renderHistory();
+    }
   },open(which,id){
     const target=which==='memory'?memory:tasks;
     target.open=true;
@@ -143,6 +202,11 @@ export function mountWorklog({api, element, toast}) {
       openTask(id);
       detail.scrollIntoView({block:'start'});
     }else{
+      if (which === 'tasks' && id) {
+        taskId = null;
+        historySeq++;
+        detail.replaceChildren(el('p','worklog-warning','当前展示范围内没有这条执行记录 · ' + id));
+      }
       target.scrollIntoView({block:'start'});
     }
   }};

@@ -28,6 +28,9 @@ export function validateBoard(b){
     for(const s of x.steps)if(!text(s.id,100)||!text(s.title,300)||!states.has(s.status)||!Array.isArray(s.evidence)||!s.evidence.every(e=>text(e,1000))||s.status==='done'&&!s.evidence.length)throw Error('Steps marked done require evidence references');
     if(x.status==='done'&&x.steps.some(s=>s.status!=='done'))throw Error('Finish all steps before marking task done');
     if(x.agentId!==undefined&&!validAgentId(x.agentId))throw Error('Invalid task agent');
+    if (x.relatedBridgeTaskIds !== undefined && (!Array.isArray(x.relatedBridgeTaskIds)
+        || x.relatedBridgeTaskIds.length > 500 || !x.relatedBridgeTaskIds.every(id => text(id, 200))
+        || new Set(x.relatedBridgeTaskIds).size !== x.relatedBridgeTaskIds.length)) throw Error('Invalid related Bridge tasks');
     if(x.bridgeTaskId!==undefined&&!text(x.bridgeTaskId,200))throw Error('Invalid Bridge task reference');
     if(x.handoff!==undefined&&(!x.handoff||!text(x.handoff.requestId,128)||!participant(x.handoff.source)||!participant(x.handoff.target)||!/^[a-f0-9]{64}$/.test(x.handoff.inputSha256)||!/^[a-f0-9]{64}$/.test(x.handoff.documentSha256)))throw Error('Invalid handoff reference');
     for(const k of ['inputs','outputs','readPaths','writePaths','dependsOn'])if(x[k]!==undefined&&(!Array.isArray(x[k])||x[k].length>100||!x[k].every(v=>text(v,2000))))throw Error('Invalid task '+k);

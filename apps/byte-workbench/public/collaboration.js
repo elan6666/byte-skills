@@ -1,3 +1,4 @@
+import { taskFollowup } from "./worklog.js";
 import { createNeuralSwarmView } from "./neural-swarm.js";
 
 const views = {
@@ -79,8 +80,9 @@ function projectData(snapshot) {
   });
   const bridge = snapshot.tasks.map((task) => {
     const [lane, status] = bridgeStates[task.state] ?? ["todo", task.label || task.state];
-    return { id: task.id, kind: "bridge", title: task.goal, ids: [task.source, task.target], lane, status,
-      acceptance: task.acceptance ?? [], at: task.updatedAt, owner: task.target };
+    const followup = taskFollowup(task);
+    return { followup, id: task.id, kind: "bridge", title: task.goal, ids: [...new Set([task.source, task.target, task.returnTo].filter(Boolean))], lane, status,
+      acceptance: task.acceptance ?? [], at: task.updatedAt, owner: followup?.owner ?? task.target };
   });
   const bridgeById = new Map(bridge.map((task) => [task.id, task]));
   const planById = new Map(plans.map((plan) => [plan.id, plan]));
@@ -240,7 +242,7 @@ export function mountCollaboration({ root, panels, onView, onMember, onRecord, o
     label.append(node("strong", "", record.title));
     const owner = data.members.get(record.owner ?? record.ids[0]);
     const kind = record.kind === "plan" ? "任务方案" : "Bridge 记录";
-    label.append(node("small", "", [kind, owner?.title, formatTime(record.at)].filter(Boolean).join(" · ")));
+    label.append(node("small", "", [record.followup?.text ?? kind, owner?.title, formatTime(record.at)].filter(Boolean).join(" · ")));
     const status = node("span", "wb-status", record.status);
     status.dataset.state = record.lane;
     const arrow = node("span", "wb-arrow", "›");

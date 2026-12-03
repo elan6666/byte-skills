@@ -91,7 +91,7 @@ once. Initial historical receipts do not replay past collaboration.
 **任务台** filters the loaded task window by state or words in the goal and
 acceptance criteria. Open a task for participants, artifact links and event
 history. Older events use stable sequence cursors; repeated pages are deduplicated.
-History is scoped to that exact project, task and its delivery subjects.
+History is scoped to that exact project, task and its delivery subjects. A plan can link to multiple execution records in its project. Open each record to inspect handoffs, receipts and evidence. Cards identify who should respond to input requests or review a reported result.
 
 **项目记忆** searches saved project notes, lessons, coordination and the newest
 5000 Bridge task summaries. Chinese substring and mixed-language conjunctive
@@ -156,7 +156,7 @@ explicit warning or unknown state.
 
 Artifact access requires a selected project, task ID, registered artifact index,
 matching hash, allowed extension and a real path inside the project. Dotfile paths
-are blocked. Text is served as plain text; images/PDFs download as binary files.
+are blocked. Text is served as plain text. Images and PDFs can be downloaded. Registered PNG and JPEG files with a matching hash can also be previewed inside the task.
 The endpoint does not execute HTML, SVG or Markdown content. Cross-origin and
 unexpected Host requests are rejected; the page uses no remote scripts, fonts,
 analytics or assets. This is a local desktop companion, not a public server.

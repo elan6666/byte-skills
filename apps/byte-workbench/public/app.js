@@ -53,6 +53,7 @@ const transportNames = {
   receiver_accepted: "接收已确认",
   uncertain: "投递结果不确定",
   failed: "投递失败",
+  refused: "投递被拒绝",
   cancelled: "已取消",
 };
 const observationNames = {
@@ -934,9 +935,9 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
-const mission = mountMission({ root: $("#mission-root"), api, onSnapshot: applySnapshot, toast });
+const mission = mountMission({ root: $("#mission-root"), api, onSnapshot: applySnapshot, onExecution: id => worklog.open("tasks", id), toast });
 $("#todo-root").append($("#mission-todos"));
-const worklog = mountWorklog({ api, element: $("#worklog-root"), toast });
+const worklog = mountWorklog({ api, element: $("#worklog-root"), formatEvent: kind => eventNames[kind] || kind, transportNames, observationNames, toast });
 $("#recall-toggle").onclick = () => worklog.open("memory");
 
 function setProjectsOpen(open) {

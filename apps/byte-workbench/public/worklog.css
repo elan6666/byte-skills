@@ -23,3 +23,8 @@
 .roster-entry { display: block; text-align: left; padding: 9px 12px; border: 1px solid #cbd2c4; border-radius: 7px; overflow-wrap: anywhere; background: #fffdf5; color: #293c34; font: inherit; cursor: pointer; }
 .roster-entry:hover, .roster-entry:focus-visible { background: #e1eddf; outline: 2px solid #789784; }
 @media(max-width:600px) { .task-board { grid-template-columns: 1fr; } .worklog-tools { align-items: stretch; } .worklog-tools input { width: 100%; } }
+.task-deliveries { padding-inline-start: 20px; }
+.task-deliveries .mono { margin-inline-start: 10px; }
+.task-deliveries p { margin: 4px 0 10px; }
+.task-preview img { display: block; max-width: 100%; max-height: 24rem; margin: 8px 0; }
+.task-deliveries small { display: block; }
