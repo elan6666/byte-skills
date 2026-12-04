@@ -33,6 +33,14 @@ At the start, identify:
 Infer ordinary implementation details. Ask only when a missing choice is both
 material and unsafe to infer.
 
+For a development task, use the relevant guidance where it helps the outcome.
+Use [Brainstorm](../byte-brainstorm/SKILL.md) when the direction needs exploration,
+[Plan](../byte-plan/SKILL.md#useful-plan-content) to make material acceptance
+checks concrete, [Build](../byte-build/SKILL.md#reproduce-and-verify) to verify
+the delivered behavior, and [Review](../byte-review/SKILL.md#method) when the
+change warrants a review. Apply just the relevant practices in the current
+work and use the project's existing records.
+
 ## Preserve the overall outcome
 
 For an explicitly authorized iterative task, retain the overall outcome across

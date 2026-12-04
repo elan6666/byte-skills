@@ -35,10 +35,23 @@ Use persistent logs only for long-running, risky, or resumable work. When state 
 useful, record concise facts and verification rather than maintaining several
 parallel ledgers.
 
-Stage completion means the requested change is present and relevant verification
-has passed. Disclose outstanding verification as incomplete. Within an authorized
-iterative task, implementation acceptance is not overall acceptance: proceed to
-the next test, launch, analysis, or repair when its prerequisites pass.
+## Reproduce and verify
+
+For a reproducible bug, first run the smallest check that demonstrates the
+reported failure on the original behavior. Confirm that it fails for the
+expected reason. Diagnose from that evidence, make the focused change, and
+rerun the same check. Reuse an existing check when it covers the behavior;
+keep a regression test when it would catch a material gap in coverage. If
+the failure cannot be reproduced, state the limit and verify as much as the
+available environment permits.
+
+After the last change that could affect an acceptance criterion, rerun its
+check against the actual deliverable through its normal entry point. Read the
+result and match it to each material criterion. For packaging changes, inspect
+or install the final package. For user-facing behavior, exercise the relevant
+user path. Distinguish an implementation that passed its checks from an overall
+outcome that still needs launch, publication, or other acceptance.
+
 Use the shared [evidence contract](references/evidence-contract.md) for material
 completion claims. When a task is resumable or handed across harnesses, record
 the Git range, commands, results, artifacts, and acceptance evidence in one

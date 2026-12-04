@@ -123,6 +123,21 @@ main's independently checked `done` task releases its dependent tasks.
    real evidence at the corresponding stages. Updating a plan does not perform
    those acknowledgements or certify native execution.
 
+## Resume from a handoff
+
+Use the existing Bridge message, task evidence, or workflow receipt for a
+concise resume point. Record the original task or outcome ID, current step and
+owner, verified results with source references, any remaining blocker or unmet
+criterion, and the next authorized action. Include the relevant commit or
+run ID when needed to find or verify the work.
+
+On receipt, read the original task or workflow status and reconcile the
+references with the live checkout, outputs, or running job. Resolve discrepancies
+against the current authoritative state before continuing on the original
+route. A recipient can improve the implementation approach within the existing
+authority and acceptance criteria. Reuse the existing records and attach
+new evidence there.
+
 ## Resume without duplicate dispatch
 
 `prepare` on a task with a handoff returns `route: recover` and the original

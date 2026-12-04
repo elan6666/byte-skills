@@ -16,7 +16,14 @@ For research, review a batch when the evidence could change the claim, investmen
 
 ## Method
 
-- Establish the intended behavior and scope.
+- First check requirement coverage. Compare the user's request and acceptance
+  criteria against the actual result. Identify omissions, changes outside the
+  agreed scope, and claims that lack evidence.
+- Then check implementation quality. Use the diff and relevant evidence to
+  inspect correctness, compatibility, edge cases, and maintainability in
+  proportion to the change. Seek an independent pass when scope and
+  authorization support it and the impact warrants the extra review, such as a
+  release, a compatibility-sensitive change, or cross-module behavior.
 - Check relevant active lessons for repeated mistakes.
 - Inspect relevant code, files, runtime behavior, tests, or sources.
 - Prioritize concrete findings by impact and confidence.

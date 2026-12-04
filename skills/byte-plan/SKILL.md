@@ -37,9 +37,12 @@ Every plan should make three things understandable:
 - the next meaningful actions and important dependencies;
 - how completion will be checked.
 
-For material acceptance criteria, name the proof that would establish them using
-the shared [evidence contract](references/evidence-contract.md). Do not claim
-that future tests, jobs, or monitoring already exist.
+For each material acceptance criterion, specify the observable outcome, how to
+verify it, and what result passes. Name a normal entry point, a representative
+input, and an important failure or compatibility case when they affect the
+claim. A short check in the task plan is enough for routine work. Use the shared
+[evidence contract](references/evidence-contract.md); label future checks as
+planned until their results are observed.
 
 Add scope boundaries, touched areas, risks, alternatives, or rollout steps when
 they affect execution. Resolve low-risk details during implementation rather than

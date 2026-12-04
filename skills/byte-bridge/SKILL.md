@@ -158,6 +158,12 @@ artifacts, or state the concrete blocker. For a handback, verify the result and 
 If the task is already terminal, reconcile its saved receipts without repeating
 work. A model reply or transport receipt alone establishes no execution or acceptance.
 
+For work another chat must resume, use the existing Bridge summary or receipt
+to record the current step, verified evidence, blockers, and next authorized
+action. Reconcile that resume point against the original Bridge task and the live
+project, Git revision, or run as applicable before continuing. See the
+[handoff contract](../byte-plan/references/agent-collaboration.md#resume-from-a-handoff).
+
 ## One authority, one delivery route
 
 Read [the Byte integration contract](references/byte-workflow.md) before work
