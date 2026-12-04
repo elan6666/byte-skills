@@ -8,6 +8,12 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+PUBLIC_SKILLS = {
+    'byte-auto', 'byte-brainstorm', 'byte-bridge', 'byte-build',
+    'byte-design-supervise', 'byte-discuss', 'byte-do', 'byte-future',
+    'byte-plan', 'byte-relay', 'byte-research', 'byte-review', 'byte-status',
+    'byte-workflow',
+}
 
 
 def main():
@@ -19,8 +25,12 @@ def main():
     names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
     names = sorted(n for n in names if n and not n.startswith(('tests/', '.github/')))
     skills = sorted(p.parent.name for p in (ROOT / 'skills').glob('*/SKILL.md'))
-    if skills != ['byte-bridge', 'byte-do']:
+    if set(skills) != PUBLIC_SKILLS:
         raise ValueError('Update the release catalog before packaging a changed skill set')
+    entrypoints = {f'skills/{skill}/SKILL.md' for skill in skills}
+    missing = entrypoints.difference(names)
+    if missing:
+        raise ValueError(f'Public entrypoints must be tracked: {", ".join(sorted(missing))}')
     subprocess.run(['python3', 'scripts/build_bridge_runtime.py', '--check'], cwd=ROOT, check=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     manifest = {'version': args.version, 'repository': 'https://github.com/elan6666/byte-skills',
@@ -30,7 +40,7 @@ def main():
     templates = {n: {'path': str(Path(n).with_name('SKILL.template.md')),
                       'sha256': manifest['files'][n]}
                  for n in names if n.endswith('/SKILL.md')
-                 and n not in {f'skills/{skill}/SKILL.md' for skill in skills}}
+                 and n not in entrypoints}
     manifest['embedded_skill_templates'] = templates
     with zipfile.ZipFile(args.output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
         for name in names:
