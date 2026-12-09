@@ -89,6 +89,11 @@ Act directly when ordinary reasoning is enough. Do not load another Byte skill
 merely because it exists, announce an internal route by default, or force named
 stages. Combine capabilities naturally when the outcome genuinely needs them.
 
+Use [Byte Team](../byte-team/SKILL.md) for a lead and several durable role
+chats, including work that shares people or outputs across workflow runs.
+Route a one-off cross-chat handoff through Bridge. For a request to inspect
+progress, use [Byte Status](../byte-status/SKILL.md).
+
 For cross-chat collaboration, first check the project's routing and the current
 harness's verified native delivery. Use [$byte-bridge](../byte-bridge/SKILL.md)
 when the project or user specifies it, an existing Bridge task owns the handoff,

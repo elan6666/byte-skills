@@ -7,7 +7,7 @@
 <p align="center"><strong>让 AI 编码助手按任务选择工作方式，从想法推进到经过验证的结果。</strong><br />讨论、研究、构建、评审与长任务交接，按实际需要组合。</p>
 
 <p align="center">
-  <a href="#skills"><img src="https://img.shields.io/badge/skills-14-8b5cf6?style=flat-square" alt="14 个可组合技能" /></a>
+  <a href="#skills"><img src="https://img.shields.io/badge/skills-15-8b5cf6?style=flat-square" alt="15 个可组合技能" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/scripts-Python_3_%2B_Bash-3776ab?style=flat-square" alt="Python 3 和 Bash 脚本" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f766e?style=flat-square" alt="MIT 许可" /></a>
   <a href="README.md"><img src="https://img.shields.io/badge/docs-English-2563eb?style=flat-square" alt="English documentation" /></a>
@@ -77,7 +77,7 @@ cd byte-skills
 ./install.sh --all
 ```
 
-这会把 14 个技能安装到 `~/.agents/skills` 和 `~/.codex/skills`。安装后刷新技能列表或重新打开会话；按客户端要求操作。
+这会把 15 个技能安装到 `~/.agents/skills` 和 `~/.codex/skills`。安装后刷新技能列表或重新打开会话；按客户端要求操作。
 
 Codex 中的显示名统一为 **Byte Do**、**Byte Bridge**、**Byte Auto** 等。
 调用名仍为 `$byte-do`、`$byte-bridge`、`$byte-auto` 等。
@@ -114,7 +114,7 @@ Bridge 需要 Node.js 24.15–24.x；其他 Byte 技能仍按 Python/Bash 要求
 
 ### 通过 skills.sh 安装
 
-也可以用 skills CLI 把 14 个 Byte 入口安装到项目。此方式已用
+也可以用 skills CLI 把 15 个 Byte 入口安装到项目。此方式已用
 `skills@1.7.4`、Node.js 24.15.0 验证；在项目目录中为 Codex 执行：
 
 ```bash
@@ -211,13 +211,14 @@ $byte-bridge 确认启动后交接准确的长任务；监督者回传证据，�
 
 ## 常用入口
 
-优先选择下面五个入口。中间能力按需衔接，一般不需要逐个手动调用。
+优先选择下面六个入口。中间能力按需衔接，一般不需要逐个手动调用。
 
 | 入口 | 什么时候用 |
 | --- | --- |
 | [byte-do](skills/byte-do/SKILL.md) | 自然语言描述任务，自动选择并组合对应技能。 |
 | [byte-auto](skills/byte-auto/SKILL.md) | 自动推进默认完整流程：明确目标、规划、实现、核验、修复，直到整体验收。 |
 | [byte-discuss](skills/byte-discuss/SKILL.md) | 讨论想法、比较方案，先明确需求、范围和取舍。 |
+| [byte-team](skills/byte-team/SKILL.md) | 设置总控和执行岗位，绑定原生会话，协调跨流程队列、共享对象和验收。 |
 | [byte-bridge](skills/byte-bridge/SKILL.md) | 连接会话或不同 Agent 应用，设置角色、派发任务、监督准确运行并回传结果；自带 Byte Bridge 运行时。 |
 | [byte-workflow](skills/byte-workflow/SKILL.md) | 自定义步骤、分支、循环、验收和分工，保存到本地并跨项目复用。 |
 
@@ -365,7 +366,7 @@ python3 scripts/build_bridge_runtime.py --check
 Byte 内部源码，构建不再读取独立 SessionBridge 仓库；历史导入来源保留在
 `packages/byte-bridge/ORIGIN.json`。
 
-应用市场 ZIP 仍展示同样的 14 个 Byte 入口。适配器内部说明以可阅读的
+应用市场 ZIP 仍展示同样的 15 个 Byte 入口。适配器内部说明以可阅读的
 `SKILL.template.md` 打包，由 `install.sh` 在源码与运行包完整性检查前恢复；说明内容不变。
 
 

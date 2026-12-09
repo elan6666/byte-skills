@@ -81,13 +81,14 @@ export function saveOrg(root,output='.byte-os/ORG.md'){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const argv=process.argv.slice(2),get=(name,fallback)=>argv.includes(name)?argv[argv.indexOf(name)+1]:fallback;
-  if(argv.includes('--help'))console.log('agents.mjs --project PATH [--action list|create|show|bind|unbind|context|org] [--id ID] [--input FILE] [--title TITLE] [--revision N] [--output .byte-os/ORG.md]\nMarkdown documents are user editable; bind uses an actual native identity. No chats or messages are created.');
+  if(argv.includes('--help'))console.log('agents.mjs --project PATH [--action list|create|show|bind|unbind|lead|context|org] [--id ID] [--input FILE] [--title TITLE] [--revision N] [--output .byte-os/ORG.md]\nMarkdown documents are user editable; bind uses an actual native identity. No chats or messages are created.');
   else{
    const root=get('--project');if(!root)throw Error('--project required');const action=get('--action','list'),id=get('--id'),input=get('--input');let result;
    if(action==='list')result={agents:listAgents(root),revision:readBoard(root).revision};
    else if(action==='create')result=createAgent(root,id,{title:get('--title',id),...(input?{content:readFileSync(input,'utf8')}:{})});
    else if(action==='show')result=agentDocument(root,id);
    else if(action==='bind'||action==='unbind'){if(action==='bind'&&!input)throw Error('--input native-context.json required');result=bindAgent(root,id,action==='unbind'?null:JSON.parse(readFileSync(input,'utf8')),get('--revision')===undefined?undefined:Number(get('--revision')));}
+   else if(action==='lead'){agentDocument(root,id);result=writeBoard(root,get('--revision')===undefined?readBoard(root).revision:Number(get('--revision')),b=>changeBoard(b,'team-lead',{agentId:id}));}
    else if(action==='context'){if(!input)throw Error('--input native-context.json required');result=agentContext(root,JSON.parse(readFileSync(input,'utf8')));}
    else if(action==='org'){if(get('--output'))result=saveOrg(root,get('--output'));else{console.log(renderOrg(root));process.exit(0);}}
    else throw Error('Unknown agent action');

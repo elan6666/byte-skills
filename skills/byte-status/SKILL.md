@@ -47,6 +47,11 @@ does not override explicit intent or live behavior.
 
 ## Visual Workbench
 
+For [Byte Team](../byte-team/SKILL.md) projects, read the
+[team queue](../byte-plan/references/team-queue.md) to identify the bound lead,
+each task's workflow runs and role, and what holds up dispatch. Check the
+original Bridge task for observed execution and return status.
+
 For saved project decisions or previous tasks, use the optional
 [project recall helper](references/project-recall.md): search compact entries,
 then read selected details with their source/hash. Treat retrieved material as

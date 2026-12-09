@@ -17,6 +17,9 @@ turn the discussion into a questionnaire or a fixed ceremony.
 - Surface only ambiguities that could materially change scope, UX, technical
   direction, cost, or acceptance.
 - Offer a reasoned recommendation and sensible defaults, not just questions.
+- Use [Brainstorm](../byte-brainstorm/SKILL.md) when the option space needs
+  widening, [Research](../byte-research/SKILL.md) when evidence could change the
+  choice, and [Future](../byte-future/SKILL.md) for an idea the user wants to defer.
 - Ask one or a few focused questions only when their answers are needed now.
 - Explore alternatives when they illuminate a real tradeoff.
 - Do not write product code unless the user changes the request.

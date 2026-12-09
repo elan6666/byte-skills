@@ -3,6 +3,7 @@
 import {existsSync,readFileSync,writeFileSync,mkdirSync,renameSync,lstatSync,realpathSync,openSync,closeSync,unlinkSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {validateTeamQueue} from './team-queue.mjs';
 const states=new Set(['todo','in_progress','blocked','review','done']);
 const text=(v,max=1000)=>typeof v==='string'&&v.trim()&&v.length<=max;
 export const sessionKey=s=>s.harness+':'+(s.nativeId||s.native_id);
@@ -19,6 +20,8 @@ export function validateBoard(b){
     unique(b.agents,a=>a.id);
     for(const a of b.agents)if(a.session&&['hostId','profileId'].some(k=>a.session[k]!==undefined&&!text(a.session[k],200)))throw Error('Invalid agent session selector');
   }
+  if(b.teamLead!==undefined&&(!validAgentId(b.teamLead)||!b.agents?.some(agent=>agent.id===b.teamLead&&agent.session)))
+    throw Error('Bind the team lead to a native session');
   if(!b.displaySessions.every(participant))throw Error('Invalid display session');unique(b.displaySessions,sessionKey);
   unique(b.items,x=>x.id);unique(b.collaborations,x=>x.id);
   for(const x of b.items){
@@ -43,6 +46,7 @@ export function validateBoard(b){
     if(!text(c.id,100)||!text(c.title,180)||!Array.isArray(c.members)||c.members.length<2||c.members.length>20||!c.members.every(m=>participant(m)&&text(m.role,100))||!Array.isArray(c.taskIds)||!c.taskIds.every(id=>b.items.some(t=>t.id===id))||!Array.isArray(c.bridgeTaskIds)||!c.bridgeTaskIds.every(id=>text(id,200)))throw Error('Invalid collaboration');
     unique(c.members,sessionKey);
   }
+  validateTeamQueue(b);
   return b;
 }
 export function readBoard(root){const {file}=paths(root);if(!existsSync(file))return emptyBoard();const raw=readFileSync(file);if(raw.length>1024*1024)throw Error('Workboard exceeds 1MB');return validateBoard(JSON.parse(raw));}
@@ -59,14 +63,38 @@ export function writeBoard(root,expectedRevision,change){
 }
 export function changeBoard(b,action,value){
   if(action==='display'){if(!Array.isArray(value))throw Error('Expected session list');b.displaySessions=value.map(s=>({harness:s.harness,nativeId:s.nativeId}));}
-  else if(action==='task'){const at=b.items.findIndex(x=>x.id===value.id);if(at<0)b.items.push(value);else b.items[at]=value;}
+  else if(action==='task'){
+    const at=b.items.findIndex(x=>x.id===value.id), current=b.items[at];
+    const same=(first,second)=>JSON.stringify(first)===JSON.stringify(second);
+    if(!same(current?.teamClaim,value.teamClaim))throw Error('Use the team claim and close commands to change a reservation');
+    if(current?.teamClaim){
+      const frozen=['agentId','team','objective','acceptance','dependsOn','inputs','outputs','readPaths','writePaths','deadlineAt','handoff','bridgeTaskId'];
+      const outline=steps=>steps.map(({id,title})=>({id,title}));
+      if(frozen.some(field=>!same(current[field],value[field])) ||
+          !Array.isArray(value.steps) || !same(outline(current.steps),outline(value.steps)))
+        throw Error('Preserve the claimed task scope and step identities');
+      if(current.teamClaim.closed)throw Error('Closed team tasks retain their original evidence; create a follow-up task');
+      if(value.status==='done')value={...value,status:'review'};
+    }
+    if(at<0)b.items.push(value);else b.items[at]=value;
+  }
   else if(action==='collaboration'){const at=b.collaborations.findIndex(x=>x.id===value.id);if(at<0)b.collaborations.push(value);else b.collaborations[at]=value;}
-  else if(action==='agent'){b.agents??=[];const at=b.agents.findIndex(x=>x.id===value.id);if(at<0)b.agents.push(value);else b.agents[at]=value;}
+  else if(action==='agent'){
+    b.agents??=[];const at=b.agents.findIndex(x=>x.id===value.id);
+    if(b.items.some(task=>(task.agentId===value.id||b.teamLead===value.id)&&task.teamClaim&&!task.teamClaim.closed) &&
+        JSON.stringify(b.agents[at]?.session)!==JSON.stringify(value.session))
+      throw Error('Reconcile the active team claim before rebinding its agent');
+    if(at<0)b.agents.push(value);else b.agents[at]=value;
+  }
+  else if(action==='team-lead'){
+    if(b.teamLead!==value.agentId&&b.items.some(task=>task.teamClaim&&!task.teamClaim.closed))throw Error('Close active team claims before changing the lead');
+    b.teamLead=value.agentId;
+  }
   else throw Error('Unsupported planning action');
 }
 export function planProgress(items){const steps=items.flatMap(x=>x.steps);const done=steps.filter(x=>x.status==='done').length;return {done,total:steps.length,percent:steps.length?Math.round(done/steps.length*100):null,basis:'登记步骤完成率；证据引用尚未由工作台独立核验'};}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{const args=process.argv.slice(2),get=k=>args[args.indexOf(k)+1];if(args.includes('--help'))console.log('node workboard.mjs --project /absolute/project [--action task|display|collaboration|agent --input file.json --revision N]\nNo action: read current plan. Done steps require evidence references. Display/planning records are not execution authority.');
+ try{const args=process.argv.slice(2),get=k=>args[args.indexOf(k)+1];if(args.includes('--help'))console.log('node workboard.mjs --project /absolute/project [--action task|display|collaboration|agent|team-lead --input file.json --revision N]\nNo action: read current plan. Done steps require evidence references. Board and reservations do not grant native execution permissions.');
  else{if(!args.includes('--project'))throw Error('--project required');const root=get('--project');if(!args.includes('--action'))console.log(JSON.stringify(readBoard(root),null,2));else{if(!args.includes('--revision')||!args.includes('--input'))throw Error('--revision and --input required');const file=get('--input');if(lstatSync(file).size>1024*1024)throw Error('Input too large');const value=JSON.parse(readFileSync(file,'utf8'));console.log(JSON.stringify(writeBoard(root,Number(get('--revision')),b=>changeBoard(b,get('--action'),value)),null,2));}}}
  catch(e){console.error(JSON.stringify({error:e.message}));process.exitCode=1;}
 }

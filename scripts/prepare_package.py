@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Restore embedded adapter instruction templates in a marketplace ZIP.
 
-Only the 14 public Byte entry skills are marketplace entries. Adapter copies
+Only the public Byte entry skills are marketplace entries. Adapter copies
 remain readable Markdown templates and are restored before integrity checking.
 A normal Git checkout has no BYTE_PACKAGE.json and needs no preparation.
 """

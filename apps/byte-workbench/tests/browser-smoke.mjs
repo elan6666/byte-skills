@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { createWorkbench } from "../server.mjs";
 import { fixture, nativeFixture } from "./fixtures.mjs";
+import { bindAgent, createAgent } from "../../../skills/byte-plan/scripts/agents.mjs";
+import { changeBoard, readBoard, writeBoard } from "../../../skills/byte-plan/scripts/workboard.mjs";
 const chrome = process.env.CHROME_BIN;
 if (!chrome) throw Error("Set CHROME_BIN to an installed Chromium executable.");
 const args = process.argv.slice(2),
@@ -404,6 +406,31 @@ try {
   assert.match(await evaluate(taskRow + ".textContent"), /补充所需信息/);
   await until("document.querySelector('.task-history').textContent.includes('等待输入')", "selected history follows SSE");
   checks.push("Linked execution, verified image preview, next handler and live task history");
+  await evaluate("window.previousPlanNode = document.querySelector('.mission-items > *')");
+  createAgent(f.root, "lead");
+  createAgent(f.root, "editor");
+  bindAgent(f.root, "lead", {harness:"codex",nativeId:"main-session"});
+  bindAgent(f.root, "editor", {harness:"dsh",nativeId:"worker-session"});
+  writeBoard(f.root,readBoard(f.root).revision,board=>changeBoard(board,"team-lead",{agentId:"lead"}));
+  await until("document.querySelector('.mission-items > *') !== window.previousPlanNode", "team project updates");
+  await evaluate("document.querySelector('.mission-actions button').click()");
+  await evaluate(`(()=>{
+    const editor = document.querySelector('.mission-editor');
+    editor.querySelector('[aria-label="任务名称"]').value='共享素材任务';
+    editor.querySelector('[aria-label="目标与方案"]').value='共用一份素材交付';
+    editor.querySelector('[aria-label="执行步骤（每行一步）"]').value='交付图稿';
+    editor.querySelector('[aria-label="验收条件（每行一条）"]').value='按约定核对已交付图稿';
+    editor.querySelector('.mission-team').open=true;
+    editor.querySelector('.mission-team textarea').value='listing-a'+String.fromCharCode(10)+'campaign-a';
+    editor.querySelector('[aria-label="执行岗位"]').value='editor';
+    editor.querySelector('.mission-team input[type=number]').value='70';
+    editor.querySelector('[aria-label^="共享对象"]').value='asset:shop/product';
+    editor.querySelector('button').click();
+  })()`);
+  await until("[...document.querySelectorAll('.mission-team-state')].some(row=>row.textContent.includes('listing-a / campaign-a · editor · 可派单'))", "shared workflow and worker shown from saved board");
+  const shared=readBoard(f.root).items.find(task=>task.title==="共享素材任务");
+  assert.deepEqual(shared.team,{workflowIds:["listing-a","campaign-a"],priority:70,resources:["asset:shop/product"]});
+  checks.push("Team plan saves shared workflow IDs, an assigned worker, and a reserved resource key");
   await evaluate("document.querySelector('#wb-tab-overview').click()");
   await call("Emulation.setDeviceMetricsOverride", {
     width: 390,

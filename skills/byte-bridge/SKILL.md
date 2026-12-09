@@ -218,6 +218,13 @@ The installed `runtime/` is generated; former SessionBridge names are compatibil
 
 ## Durable agent roles and collaboration
 
+For a lead and multiple lasting roles, organize the team with
+[Byte Team](../byte-team/SKILL.md); use Bridge to transport its prepared
+assignments and return real evidence. For older local Relay projects, keep
+their existing ownership and use [Byte Relay](../byte-relay/SKILL.md) as needed.
+For designated long-running supervision, use the
+[supervision preset](../byte-design-supervise/SKILL.md).
+
 When the project uses agent working documents, follow the shared
 [agent collaboration contract](../byte-plan/references/agent-collaboration.md).
 On joining, resuming or receiving a task, read your explicitly assigned current

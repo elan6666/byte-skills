@@ -40,6 +40,8 @@ checks concrete, [Build](../byte-build/SKILL.md#reproduce-and-verify) to verify
 the delivered behavior, and [Review](../byte-review/SKILL.md#method) when the
 change warrants a review. Apply just the relevant practices in the current
 work and use the project's existing records.
+For work owned by several durable chats, use [Byte Team](../byte-team/SKILL.md)
+for responsibilities and queueing, and keep the original workflow owner.
 
 ## Preserve the overall outcome
 

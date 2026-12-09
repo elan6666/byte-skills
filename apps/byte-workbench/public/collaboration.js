@@ -1,5 +1,6 @@
 import { taskFollowup } from "./worklog.js";
 import { createNeuralSwarmView } from "./neural-swarm.js";
+import { queueLabels } from "./mission.js";
 
 const views = {
   graph: ["✦", "作战网"],
@@ -70,13 +71,18 @@ function projectData(snapshot) {
   const lead = owner ?? (ownerCandidates.length === 1 ? ownerCandidates[0] : null);
   if (lead) members.get(lead.id).roles.add("项目负责人");
   const agents = new Map((board.agents ?? []).filter((a) => a.session).map((a) => [a.id, a.session]));
+  const teamLead = agents.get(board.teamLead);
+  if (teamLead) for (const id of idsFor(teamLead)) members.get(id).roles.add("团队总控");
+  const queue = new Map((snapshot.teamQueue ?? []).map(row => [row.taskId,row]));
   const plans = board.items.map((plan) => {
     const assigned = agents.get(plan.agentId);
     const ids = plan.participants.flatMap(idsFor);
     if (assigned) ids.push(...idsFor(assigned));
     const [lane, status] = planStates[plan.status];
+    const queued = queue.get(plan.id);
+    const teamLabel = queued && [queued.agentId, ...queued.workflowIds, queueLabels[queued.state]].filter(Boolean).join(" · ");
     return { id: plan.id, kind: "plan", title: plan.title, note: plan.objective,
-      acceptance: plan.acceptance, ids: [...new Set(ids)], lane, status, bridgeId: plan.bridgeTaskId };
+      acceptance: plan.acceptance, ids: [...new Set(ids)], lane, status, bridgeId: plan.bridgeTaskId, teamLabel };
   });
   const bridge = snapshot.tasks.map((task) => {
     const [lane, status] = bridgeStates[task.state] ?? ["todo", task.label || task.state];
@@ -183,7 +189,7 @@ export function mountCollaboration({ root, panels, onView, onMember, onRecord, o
   const boardTools = node("div", "wb-board-tools");
   const search = node("input");
   search.type = "search";
-  search.placeholder = "搜索任务、目标、验收条件";
+    search.placeholder = "搜索任务、岗位或流程";
   search.setAttribute("aria-label", "搜索看板");
   search.oninput = () => { query = search.value.trim().toLowerCase(); renderBoard(); };
   const sourceSelect = node("select");
@@ -242,7 +248,7 @@ export function mountCollaboration({ root, panels, onView, onMember, onRecord, o
     label.append(node("strong", "", record.title));
     const owner = data.members.get(record.owner ?? record.ids[0]);
     const kind = record.kind === "plan" ? "任务方案" : "Bridge 记录";
-    label.append(node("small", "", [record.followup?.text ?? kind, owner?.title, formatTime(record.at)].filter(Boolean).join(" · ")));
+    label.append(node("small", "", [record.followup?.text ?? record.teamLabel ?? kind, owner?.title, formatTime(record.at)].filter(Boolean).join(" · ")));
     const status = node("span", "wb-status", record.status);
     status.dataset.state = record.lane;
     const arrow = node("span", "wb-arrow", "›");
@@ -386,7 +392,7 @@ export function mountCollaboration({ root, panels, onView, onMember, onRecord, o
     lanesRoot.replaceChildren();
     const filtered = data.records.filter((record) =>
       (source === "all" || source === record.kind) && matchesMember(record.ids) &&
-      [record.title, record.note, record.id, ...record.acceptance].join(" ").toLowerCase().includes(query)
+      [record.title, record.note, record.id, record.teamLabel, ...record.acceptance].join(" ").toLowerCase().includes(query)
     );
     for (const [id, label] of lanes) {
       const records = filtered.filter((record) => record.lane === id);

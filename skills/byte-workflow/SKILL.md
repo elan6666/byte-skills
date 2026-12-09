@@ -21,6 +21,12 @@ Use the project's pinned workflow, or define the objective, roles, acceptance, a
 
 Keep one current objective per project. Record local directions as guidance; use an objective revision for a formal change to the objective or final acceptance. Treat milestones as intermediate evidence and attach each native Goal to its original delegated task. Record completed actions with evidence and the current revision. Use the [format and commands](references/format.md) for the corresponding operations.
 
+Use [Byte Team](../byte-team/SKILL.md) to configure a lead and worker roles
+across runs. For team-managed work outside a pinned workflow, the shared
+[queue](../byte-plan/references/team-queue.md) coordinates assignments.
+Close active team claims before pinning an engine workflow in that project.
+Use [Byte Status](../byte-status/SKILL.md) for a read-only progress request.
+
 Use the [continuation guide](references/long-running-work.md) for supervised runs, waiting, and resumption. A valid return can resume the owner, who checks the evidence and executes the next action.
 
 For cross-session work, leave a concise resume point in the existing message

@@ -6,6 +6,12 @@ const el = (tag, cls, value) => {
 };
 const key = (session) => session.harness + ":" + session.nativeId;
 const labels = { todo: "待办", in_progress: "进行中", blocked: "受阻", review: "待核验", done: "已完成" };
+export const queueLabels = {
+  ready: "可派单", claimed: "已认领", waiting_dependency: "等待依赖验收",
+  waiting_session: "会话忙", waiting_resource: "共享对象占用", queued: "排队中",
+  no_lead: "待绑定总控", unbound: "待绑定岗位会话", needs_worker: "待分配独立执行会话",
+  needs_acceptance: "待填写验收条件", expired: "已过截止时间", workflow_owned: "由固定工作流管理",
+};
 const lines = (value) => value.split("\n").map((line) => line.trim()).filter(Boolean);
 
 function button(text, action) {
@@ -147,6 +153,34 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
     steps.input.value = item?.steps.map((step) => step.title).join("\n") ?? "";
     acceptance.input.value = item?.acceptance.join("\n") ?? "";
     editor.append(title.label, objective.label, steps.label, acceptance.label);
+    const roles = snapshot.board.agents ?? [];
+    const team = field("流程运行 ID（每行一个）", "textarea");
+    const worker = field("执行岗位", "select");
+    const priority = field("派单优先级（0 至 100）");
+    const resources = field("共享对象（每行一个，例如 listing:shop/item）", "textarea");
+    const dependencies = field("依赖任务 ID（每行一个）", "textarea");
+    if (roles.length || item?.team) {
+      const group = el("details", "mission-team");
+      group.open = Boolean(item?.team);
+      group.append(el("summary", "", "跨流程协作"));
+      worker.input.append(new Option("请选择岗位", ""));
+      for (const role of roles)
+        worker.input.append(new Option(role.id + (role.session ? "" : "（待绑定）"), role.id));
+      team.input.value = item?.team?.workflowIds.join("\n") ?? "";
+      worker.input.value = item?.agentId ?? "";
+      priority.input.type = "number";
+      priority.input.min = 0;
+      priority.input.max = 100;
+      priority.input.value = item?.team?.priority ?? 0;
+      resources.input.value = item?.team?.resources?.join("\n") ?? "";
+      dependencies.input.value = item?.dependsOn?.join("\n") ?? "";
+      const fields = [team, worker, priority, resources, dependencies];
+      for (const entry of fields) {
+        entry.input.disabled = Boolean(item?.teamClaim);
+        group.append(entry.label);
+      }
+      editor.append(group);
+    }
     const related = new Set(item?.relatedBridgeTaskIds ?? []);
     const records = new Map(snapshot.tasks.map(task => [task.id, task]));
     if (records.size || related.size) {
@@ -182,6 +216,16 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
         acceptance: lines(acceptance.input.value),
         steps: nextSteps,
       };
+      if (team.input.isConnected && !item?.teamClaim) {
+        const workflowIds = lines(team.input.value);
+        if (workflowIds.length) {
+          next.team = { workflowIds, priority: Number(priority.input.value), resources: lines(resources.input.value) };
+          next.agentId = worker.input.value;
+          next.dependsOn = lines(dependencies.input.value);
+        } else {
+          delete next.team;
+        }
+      }
       if (await persist("task", next, item) && title.input.isConnected) end();
     }), button("取消", end));
     editor.scrollIntoView({ block: "nearest" });
@@ -252,11 +296,28 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
     heading.append(el("strong", "", item.title),
       el("span", "mission-item-progress", done + "/" + item.steps.length + " 步 · " + labels[item.status]));
     card.append(heading);
+    const queueEntry = (snapshot.teamQueue ?? []).find(entry => entry.taskId === item.id);
+    if (item.team) {
+      const label = queueLabels[queueEntry?.state] || labels[queueEntry?.state] || "状态待核对";
+      const blocker = snapshot.board.items.find(other => other.id === queueEntry?.waitingOn);
+      const claim = queueEntry?.worker ? " · " + key(queueEntry.worker) : "";
+      card.append(el("p", "small mission-team-state", [
+        item.team.workflowIds.join(" / "),
+        item.agentId,
+        label + (blocker ? " · " + blocker.title : "") + claim,
+      ].join(" · ")));
+    }
     const content = el("div", "mission-plan-content");
     card.append(content);
     card.ontoggle = () => {
       if (!card.open || content.childElementCount) return;
       content.append(el("p", "", item.objective));
+      if (item.team) content.append(el("p", "small", [
+        "任务 ID " + item.id,
+        "总控 " + (snapshot.board.teamLead ?? "待绑定"),
+        "优先级 " + (item.team.priority ?? 0),
+        ...(item.team.resources?.length ? ["共享对象 " + item.team.resources.join("、")] : []),
+      ].join(" · ")));
       const executions = new Set([...(item.relatedBridgeTaskIds ?? []), item.bridgeTaskId].filter(Boolean));
       if (executions.size) {
         content.append(el("h4", "", "关联执行记录"));
@@ -282,12 +343,15 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
           select.append(option);
         }
         select.value = step.status;
+        select.disabled = Boolean(item.teamClaim?.closed);
         const evidence = el("textarea");
         evidence.rows = 1;
         evidence.placeholder = "证据引用或产物路径";
         evidence.value = step.evidence.join("\n");
+        evidence.readOnly = Boolean(item.teamClaim?.closed);
         evidence.setAttribute("aria-label", step.title + "证据");
-        row.append(el("span", "", step.title), select, evidence, button("更新", () => {
+        row.append(el("span", "", step.title), select, evidence);
+        if (!item.teamClaim?.closed) row.append(button("更新", () => {
           const next = structuredClone(item);
           const changed = next.steps.find((candidate) => candidate.id === step.id);
           changed.status = select.value;
@@ -297,7 +361,7 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
         }));
         content.append(row);
       }
-      if (!snapshot.demo) content.append(button("编辑方案", () => openTask(item)));
+      if (!snapshot.demo && !item.teamClaim?.closed) content.append(button("编辑方案", () => openTask(item)));
     };
     return card;
   }
@@ -321,7 +385,7 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
       const items = next.board?.items ?? [];
       actions.hidden = Boolean(next.demo);
       todos.hidden = Boolean(next.demo) && !items.length;
-      const signature = JSON.stringify(items);
+      const signature = JSON.stringify([items, next.teamQueue, next.board?.teamLead]);
       if (signature === lastItems) {
         list.querySelectorAll("[data-execution-id]").forEach(describeExecution);
         return;

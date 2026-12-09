@@ -12,7 +12,7 @@ PUBLIC_SKILLS = {
     'byte-auto', 'byte-brainstorm', 'byte-bridge', 'byte-build',
     'byte-design-supervise', 'byte-discuss', 'byte-do', 'byte-future',
     'byte-plan', 'byte-relay', 'byte-research', 'byte-review', 'byte-status',
-    'byte-workflow',
+    'byte-team', 'byte-workflow',
 }
 
 

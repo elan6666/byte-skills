@@ -51,6 +51,10 @@ normal merge/review. Shared paths can be intentional; do not ban all overlap.
 
 ## Standard task contract
 
+For a dedicated lead and multiple roles serving overlapping workflow runs,
+use the [team queue](team-queue.md). It adds priorities and shared-resource
+reservations to the same task records.
+
 Keep existing workboard task IDs, steps, statuses and evidence. These fields are
 optional additions to the existing task object, not a second task queue:
 
