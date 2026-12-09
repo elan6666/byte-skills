@@ -7,7 +7,7 @@
 <p align="center"><strong>A workflow that fits the task, from an idea to a verified result.</strong><br />Compose discussion, research, implementation, review, and long-running handoffs.</p>
 
 <p align="center">
-  <a href="#choose-a-skill"><img src="https://img.shields.io/badge/skills-15-8b5cf6?style=flat-square" alt="15 composable skills" /></a>
+  <a href="#choose-a-skill"><img src="https://img.shields.io/badge/skills-16-8b5cf6?style=flat-square" alt="16 composable skills" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/scripts-Python_3_%2B_Bash-3776ab?style=flat-square" alt="Python 3 and Bash scripts" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f766e?style=flat-square" alt="MIT license" /></a>
   <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/文档-简体中文-2563eb?style=flat-square" alt="简体中文文档" /></a>
@@ -84,7 +84,7 @@ cd byte-skills
 ./install.sh --all
 ```
 
-This installs 15 skills into `~/.agents/skills` and `~/.codex/skills`. Refresh the skill list or reopen the conversation as required by your client.
+This installs 16 skills into `~/.agents/skills` and `~/.codex/skills`. Refresh the skill list or reopen the conversation as required by your client.
 
 Codex displays the skills as **Byte Do**, **Byte Bridge**, **Byte Auto**, and so on.
 Invocation names remain `$byte-do`, `$byte-bridge`, `$byte-auto`, etc.
@@ -123,7 +123,7 @@ Other installation options:
 
 ### Install through skills.sh
 
-The skills CLI can also install the 15 Byte entries into a project. This route
+The skills CLI can also install the 16 Byte entries into a project. This route
 was tested with `skills@1.7.4` and Node.js 24.15.0; use the following from your
 project directory for Codex:
 
@@ -254,6 +254,7 @@ work progresses; you do not need to invoke every intermediate step.
 | Explore alternatives and check evidence | [byte-brainstorm](skills/byte-brainstorm/SKILL.md), [byte-research](skills/byte-research/SKILL.md) |
 | Plan, implement, review and save deferred ideas | [byte-plan](skills/byte-plan/SKILL.md), [byte-build](skills/byte-build/SKILL.md), [byte-review](skills/byte-review/SKILL.md), [byte-future](skills/byte-future/SKILL.md) |
 | Inspect progress and maintain handoff records | [byte-status](skills/byte-status/SKILL.md), [byte-relay](skills/byte-relay/SKILL.md), [byte-design-supervise](skills/byte-design-supervise/SKILL.md) (training preset) |
+| Improve reusable project rules from verified work | [byte-evolve](skills/byte-evolve/SKILL.md) |
 
 ## Short waits and long jobs
 
@@ -415,6 +416,6 @@ Runtime hashes bind installations to the Byte source tree; rebuilding never
 reads a separate SessionBridge repository. Historical import provenance lives
 in `packages/byte-bridge/ORIGIN.json`.
 
-Marketplace ZIPs expose the same 15 Byte entries. Embedded adapter instructions
+Marketplace ZIPs expose the same 16 Byte entries. Embedded adapter instructions
 are shipped as readable `SKILL.template.md` files and restored by `install.sh`
 before source/payload integrity checks. Their contents remain unchanged.

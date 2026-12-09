@@ -425,11 +425,12 @@ try {
     editor.querySelector('[aria-label="执行岗位"]').value='editor';
     editor.querySelector('.mission-team input[type=number]').value='70';
     editor.querySelector('[aria-label^="共享对象"]').value='asset:shop/product';
+    editor.querySelector('[aria-label^="任务技能"]').value='byte-build';
     editor.querySelector('button').click();
   })()`);
   await until("[...document.querySelectorAll('.mission-team-state')].some(row=>row.textContent.includes('listing-a / campaign-a · editor · 可派单'))", "shared workflow and worker shown from saved board");
   const shared=readBoard(f.root).items.find(task=>task.title==="共享素材任务");
-  assert.deepEqual(shared.team,{workflowIds:["listing-a","campaign-a"],priority:70,resources:["asset:shop/product"]});
+  assert.deepEqual(shared.team,{workflowIds:["listing-a","campaign-a"],priority:70,resources:["asset:shop/product"],skills:["byte-build"]});
   checks.push("Team plan saves shared workflow IDs, an assigned worker, and a reserved resource key");
   await evaluate("document.querySelector('#wb-tab-overview').click()");
   await call("Emulation.setDeviceMetricsOverride", {

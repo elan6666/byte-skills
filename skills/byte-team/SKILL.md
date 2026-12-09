@@ -7,7 +7,9 @@ description: "Organize several durable Agent chats as a team. Define a lead and 
 
 Use [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry)
 for actionable work in a project opted into the Workbench. Read the project's
-`AGENTS.md`, your own role document, and the current task.
+`AGENTS.md`, your own role document, the current task, and the relevant Byte
+or project skills. Record task-specific skill references in the assignment
+when the worker needs them.
 
 Name a lead responsible for priorities, dispatch, dependencies, and acceptance.
 Give each lasting role a clear responsibility, expected inputs and deliverables,
@@ -27,7 +29,14 @@ delivery, review, and closure on the same task.
 An uncertain or interrupted handoff keeps its reservation. Read the original
 request and Bridge task before acting. Close successful work after independent
 acceptance, or record verified termination and the blocker when it must stop.
-The task and role establish scope; the native host still governs permissions.
+The task and role establish scope. The native host governs permissions.
+
+In the handback, surface verified improvements to the role or skill when
+evidence reveals a recurring gap. Follow the
+[continuous improvement loop](../byte-evolve/SKILL.md)
+to update the owning source and carry improvements into future tasks.
+Use the shared project user preferences and the bound role's own memory at
+the next assignment. Refresh them through the existing agent context command.
 
 For a pinned [Byte Workflow](../byte-workflow/SKILL.md), follow its step owner,
 acceptance and committed handoff. Use the same staff documents and exact roles

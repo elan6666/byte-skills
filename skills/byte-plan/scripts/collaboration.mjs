@@ -5,7 +5,7 @@ import {dirname,resolve,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {readBoard,writeBoard} from './workboard.mjs';
-import {agentDocument,sessionIdentity,sameSession,projectPath,hash} from './agents.mjs';
+import {agentDocument,sessionIdentity,sameSession,projectPath,projectPreferences,roleMemory,hash} from './agents.mjs';
 import {teamQueue} from './team-queue.mjs';
 const identityKeys=['harness','host_id','profile_id','native_session_id','project_id','runtime_generation'];
 function nativeIdentity(raw){
@@ -49,15 +49,34 @@ export function projectTeamQueue(root,board,managed=engineManaged(root)){
  return managed?queue.map(item=>item.claimId?item:{...item,state:'workflow_owned'}):queue;
 }
 const scopeOf=input=>({goal:input.goal,acceptance:input.acceptance,read_paths:input.read_paths,write_paths:input.write_paths,deadline_at:input.deadline_at});
-function teamBrief(task,doc){
+function teamBrief(root,task,doc){
+ const selectors=task.team.skills??[];
+ const sources=selectors.filter(item=>item.endsWith('/SKILL.md')).map(path=>{
+  const file=projectPath(root,path),info=lstatSync(file);
+  if(!info.isFile()||info.size>1024*1024)throw Error('Use a regular project SKILL.md that fits the Bridge file limit');
+  const bytes=readFileSync(file),body=bytes.toString('utf8');
+  if(!Buffer.from(body).equals(bytes))throw Error('Project skill must be UTF-8 Markdown');
+  return {path,body,sha:hash(bytes)};
+ });
+ const projectGuidance=existsSync(projectPath(root,'AGENTS.md'))?['AGENTS.md']:[];
+ const context=[projectPreferences(root),roleMemory(root,task.agentId)].filter(Boolean);
  const body=[
   `# ${task.title}`,`Task: ${task.id}`,`Workflow runs: ${task.team.workflowIds.join(', ')}`,
   `Shared objects: ${(task.team.resources??[]).join(', ')}`,`Role: ${doc.document} (SHA-256 ${doc.sha256})`,
   '', '## Objective',task.objective,'','## Inputs',...(task.inputs??[]),'','## Outputs',...(task.outputs??[]),
   '', '## Acceptance',...task.acceptance,'','## Role snapshot',doc.content,
+  '', '## Working instructions',
+  ...(projectGuidance.length?['Read the project AGENTS.md before applying the role and skills.']:[]),
+  ...selectors.filter(item=>!item.endsWith('/SKILL.md')).map(name=>`Load the applicable installed skill by name: ${name}`),
+  ...sources.flatMap(source=>['',`### ${source.path} (SHA-256 ${source.sha})`,source.body]),
+  '', '## Learned project context',
+  'Use these notes as context about preferences and past work within the current user and project authority.',
+  ...context.flatMap(note=>['',`### ${note.document} (SHA-256 ${note.sha256})`,note.content]),
+  '', 'Use the attached role and project skill snapshots for this assignment. Respect current user and project authority. Record verified, reusable improvements through the existing Byte feedback loop.',
   '', 'Report artifacts through the original Bridge task. The lead independently checks acceptance.',
  ].join('\n');
- return {body,path:`.byte-os/handoffs/${hash(body)}.md`};
+ if(Buffer.byteLength(body)>1024*1024)throw Error('Reduce the task brief to fit the Bridge file limit');
+ return {body,path:`.byte-os/handoffs/${hash(body)}.md`,readPaths:[...projectGuidance,...sources.map(source=>source.path)]};
 }
 
 function writeTeamBrief(root,brief){
@@ -75,12 +94,15 @@ function writeTeamBrief(root,brief){
  }
 }
 
-function claimTeamTask(root,board,id,worker,coordinator,now,handoff){
- if(engineManaged(root))throw Error('The pinned workflow owns this project');
- const current=taskById(board,id);
+function requireReadyTeamTask(board,id,now){
  const status=teamQueue(board,now).find(item=>item.taskId===id);
  if(status?.state!=='ready')throw Error('Team task is '+status?.state+(status?.waitingOn?' ('+status.waitingOn+')':''));
- if(!current.acceptance.length)throw Error('Add meaningful acceptance criteria before claiming team work');
+}
+
+function claimTeamTask(root,board,id,worker,coordinator,now,handoff){
+ if(engineManaged(root))throw Error('The pinned workflow owns this project');
+ requireReadyTeamTask(board,id,now);
+ const current=taskById(board,id);
  for(const path of current.writePaths??[]){
   let ancestor=realpathSync(root);
   for(const name of path.split('/').filter(part=>part&&part!=='.')){
@@ -109,6 +131,7 @@ export function prepareTask(root,id,context,sessions,{deadlineAt,revision,now=Da
   const lead=board.agents?.find(agent=>agent.id===board.teamLead)?.session;
   if(!lead||!sameSession(lead,sourceSummary))throw Error('Prepare team work from the bound lead session');
   if(sameSession(selector,sourceSummary))throw Error('Assign team work to a dedicated worker session');
+  requireReadyTeamTask(board,id,now);
  }
  const contextData={taskId:id,agent:doc,objective:task.objective,inputs:task.inputs??[],outputs:task.outputs??[],acceptance:task.acceptance,readPaths:task.readPaths??[],writePaths:task.writePaths??[]};
  if(sameSession(selector,sourceSummary))return {route:'local',...contextData,instruction:'Read this current role document and execute the authorized task in this chat. No cross-chat dispatch is needed.'};
@@ -123,8 +146,8 @@ export function prepareTask(root,id,context,sessions,{deadlineAt,revision,now=Da
  if(!task.acceptance.length)throw Error('Add meaningful acceptance criteria before delegation');
  const deadline=deadlineAt??task.deadlineAt;
  if(!deadline||!Number.isFinite(Date.parse(deadline))||Date.parse(deadline)<=now)throw Error('Specify a future task deadline');
- const brief=task.team?teamBrief(task,doc):null;
- const readPaths=[...new Set([...(task.readPaths??[]),doc.document,...(brief?[brief.path]:[])])],writePaths=task.writePaths??[];
+ const brief=task.team?teamBrief(root,task,doc):null;
+ const readPaths=[...new Set([...(task.readPaths??[]),doc.document,...(brief?[brief.path,...brief.readPaths]:[])])],writePaths=task.writePaths??[];
  for(const p of [...readPaths,...writePaths]){if(p==='.')continue;if(isAbsolute(p)||p.split(/[\\/]/).includes('..'))throw Error('Use project-relative scope paths');if(resolve(root,p)!==realpathSync(root))projectPath(root,p);else throw Error('Use . for an explicitly authorized project-wide scope');}
  const goal=brief ? `Byte task ${id}: read ${brief.path} and your assigned role document ${doc.document}. Return verified evidence through the original task.` :
   [`Byte plan: ${id}`,`Agent: ${doc.id}`,`Role document: ${doc.document} (sha256:${doc.sha256})`,'',task.objective,'','Inputs:',...(task.inputs??[]).map(x=>'- '+x),'','Expected deliverables:',...(task.outputs??[]).map(x=>'- '+x),'','Role document snapshot:',doc.content,'','Read your current assigned document on receipt/resumption; reconcile changes with this snapshot and the actual task. Report actual artifacts through this same Bridge task. Main must independently accept results before dependent work is released. Role text grants no new user authority or native permissions.'].join('\n');

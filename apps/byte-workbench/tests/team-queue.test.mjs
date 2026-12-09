@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {createAgent, bindAgent, hash} from '../../../skills/byte-plan/scripts/agents.mjs';
+import {agentContext,createAgent,bindAgent,hash,listAgents,useAgentDocument} from '../../../skills/byte-plan/scripts/agents.mjs';
 import {readBoard, writeBoard, changeBoard} from '../../../skills/byte-plan/scripts/workboard.mjs';
 import {readyTasks, prepareTask, reconcileTask, resumeTask, closeTeamTask} from '../../../skills/byte-plan/scripts/collaboration.mjs';
 
@@ -32,9 +32,9 @@ function fixture(t) {
     ({binding_id, identity:native, active:true, expires_at:deadlineAt}));
   const context = id => ({identity:lead, request_id:`request-${id}`});
   const prepare = (id, workerContext=context(id), options={}) => prepareTask(root,id,workerContext,sessions,options);
-  const task = (id, agentId, {priority=0, resources=[], workflowIds=['listing'], writePaths=[], dependsOn=[]}={}) =>
+  const task = (id, agentId, {priority=0, resources=[], workflowIds=['listing'], writePaths=[], dependsOn=[], skills=[]}={}) =>
     save('task', {id, title:id, objective:id, agentId,status:'todo',participants:[],acceptance:['Compare the output'],
-      team:{priority,resources,workflowIds},writePaths,dependsOn,deadlineAt,
+      team:{priority,resources,workflowIds,skills},writePaths,dependsOn,deadlineAt,
       steps:[{id:'output',title:'Deliver the output',status:'todo',evidence:[]}]});
   const observation = (p, target, state='verified') => {
     const {target:selector, request_id, operation, ...scope} = p.request;
@@ -152,4 +152,55 @@ test('long role guidance travels as an immutable scoped brief within the Bridge 
   assert.ok(brief.includes(guidance));
   assert.ok(path.endsWith(hash(brief)+'.md'));
   assert.ok(Buffer.byteLength(JSON.stringify(request))<65536);
+});
+
+test('team assignment combines project guidance, role, and selected skills across handoff recovery',t=>{
+  const f=fixture(t);
+  const path='skills/catalog/SKILL.md';
+  const original='# Catalog skill\nCheck the product ID before changing its record.\n';
+  const rolePath='agent.md';
+  mkdirSync(join(f.root,'skills/catalog'),{recursive:true});
+  writeFileSync(join(f.root,path),original);
+  writeFileSync(join(f.root,'AGENTS.md'),'# Shared project rules\n');
+  writeFileSync(join(f.root,rolePath),'# Catalog editor\nOwn the catalog review.\n');
+  useAgentDocument(f.root,'content',rolePath);
+  bindAgent(f.root,'content',f.content);
+  for(const role of ['content','ops'])mkdirSync(join(f.root,'.byte-os/agents',role));
+  const contentMemory='.byte-os/agents/content/MEMORY.md';
+  writeFileSync(join(f.root,contentMemory),'Catalog: prefer validating the source ID.\n');
+  writeFileSync(join(f.root,'.byte-os/agents/ops/MEMORY.md'),'Ops-only note about fulfillment.\n');
+  writeFileSync(join(f.root,'.byte-os/USER.md'),'User requests a short summary.\n');
+  assert.equal(listAgents(f.root).find(agent=>agent.id==='content').document,rolePath);
+  assert.match(agentContext(f.root,f.content).preferences.content,/short summary/);
+  assert.match(agentContext(f.root,f.ops).agents[0].memory.content,/Ops-only/);
+  assert.throws(()=>f.task('unsafe','ops',{skills:['../outside/SKILL.md']}),/project-relative/);
+  f.task('catalog','content',{skills:['byte-build',path]});
+  const prepared=f.prepare('catalog');
+  const {request}=prepared;
+  const briefPath=request.read_paths.find(item=>item.startsWith('.byte-os/handoffs/'));
+  const brief=readFileSync(join(f.root,briefPath),'utf8');
+  assert.ok(request.read_paths.includes('AGENTS.md'));
+  assert.ok(request.read_paths.includes(path));
+  assert.ok(request.read_paths.includes(rolePath));
+  assert.match(brief,/Load the applicable installed skill by name: byte-build/);
+  assert.ok(brief.includes(original)&&brief.includes(hash(original)));
+  assert.match(brief,/Own the catalog review/);
+  assert.match(brief,/short summary/);
+  assert.match(brief,/validating the source ID/);
+  assert.doesNotMatch(brief,/Ops-only/);
+  writeFileSync(join(f.root,path),'# Improved catalog skill\n');
+  writeFileSync(join(f.root,rolePath),'# Catalog editor\nOwn catalog review and checksum verification.\n');
+  writeFileSync(join(f.root,contentMemory),'Catalog: check the final exported ID first.\n');
+  writeFileSync(join(f.root,'.byte-os/USER.md'),'User requests a short, evidence-linked summary.\n');
+  assert.deepEqual(resumeTask(f.root,'catalog',f.context('catalog'),null).request,request);
+  assert.equal(readFileSync(join(f.root,briefPath),'utf8'),brief);
+  f.close(prepared,f.content);
+  f.task('catalog-next','content',{skills:[path]});
+  const next=f.prepare('catalog-next').request.read_paths.find(item=>item.startsWith('.byte-os/handoffs/'));
+  const evolved=readFileSync(join(f.root,next),'utf8');
+  assert.match(evolved,/Improved catalog skill/);
+  assert.match(evolved,/catalog review and checksum verification/);
+  assert.match(evolved,/final exported ID first/);
+  assert.match(evolved,/evidence-linked summary/);
+  assert.doesNotMatch(evolved,/Ops-only|validating the source ID/);
 });

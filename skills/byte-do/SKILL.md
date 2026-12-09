@@ -163,6 +163,11 @@ invalidates it. This notebook is the one Byte OS artifact that may be created on
 demand even when no other persistent state is needed, unless the user asks for
 discussion only or no file changes.
 
+Use the [continuous improvement loop](../byte-evolve/SKILL.md) to turn
+verified, reusable lessons into improvements to the responsible role,
+project guidance, or skill. Prefer the existing records and the smallest
+authorized source change.
+
 ## Response
 
 Lead with the result. Mention routing, artifacts, or next commands only when they

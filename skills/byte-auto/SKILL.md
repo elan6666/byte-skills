@@ -42,6 +42,8 @@ change warrants a review. Apply just the relevant practices in the current
 work and use the project's existing records.
 For work owned by several durable chats, use [Byte Team](../byte-team/SKILL.md)
 for responsibilities and queueing, and keep the original workflow owner.
+Use the [improvement loop](../byte-evolve/SKILL.md) when a
+verified lesson calls for an update to a role, project rule, or skill.
 
 ## Preserve the overall outcome
 

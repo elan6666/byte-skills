@@ -8,7 +8,10 @@ gets their role document, scoped task, expected deliverables and acceptance.
 ## Set up and queue work
 
 Run these from the installed `byte-plan` directory. Create role documents and
-bind them to observed native sessions using `scripts/agents.mjs`. Use
+bind them to observed native sessions using `scripts/agents.mjs`. To adopt
+an existing role file in place, run `node scripts/agents.mjs --project PATH
+--action use-document --id content --document agent.md`. Future assignments
+read that source directly. Use
 `node scripts/agents.mjs --project PATH --action lead --id lead` to designate
 the bound lead. Then save ordinary task plans with these fields:
 
@@ -18,7 +21,8 @@ the bound lead. Then save ordinary task plans with these fields:
   "team": {
     "workflowIds": ["listing-a", "campaign-a"],
     "priority": 60,
-    "resources": ["asset:shop-a/product-a"]
+    "resources": ["asset:shop-a/product-a"],
+    "skills": ["byte-build", "skills/product-images/SKILL.md"]
   },
   "dependsOn": ["approve-source-images"]
 }
@@ -26,11 +30,22 @@ the bound lead. Then save ordinary task plans with these fields:
 
 Use stable run IDs. A task used by two runs keeps one ID, one assignment,
 one deliverable, and one acceptance. Two tasks with different deliverables
-keep separate IDs; a downstream task can depend on both. Set `writePaths` to
+keep separate IDs and can both be prerequisites of a downstream task. Set `writePaths` to
 the real project paths the worker can change. All tasks using the same external
 object use the same lower-case resource key, for example
 `listing:shop-a/product-a`. Resource keys coordinate the participants using this
 queue. They do not lock the external site or restrict direct app access.
+
+Use an installed skill name or a project-relative `SKILL.md` path when an
+assignment needs specific working instructions. Dispatch records installed
+skill names and includes a hashed snapshot of each selected project skill
+alongside the assigned role, the project's `.byte-os/USER.md`, and only the
+worker role's `.byte-os/agents/<role-id>/MEMORY.md` when those notes exist.
+The original brief is reused on recovery. New assignments read current
+notes and current skill versions. When
+a task exposes a verified reusable issue, apply the
+[improvement loop](../../byte-evolve/SKILL.md) in the normal
+review or handback.
 
 An omitted priority is zero. Eligible work is sorted by descending priority,
 then earliest deadline, then stable board order. The queue exposes the task
@@ -70,5 +85,4 @@ dependents blocked until their dependency is resolved.
 Close existing team claims before starting an engine-owned workflow in the
 same project. With a pinned Byte Workflow v1, the queue shows project tasks and
 new execution goes through the workflow's own status, transitions and Bridge
-handoffs. Board workflow IDs organize concurrent team runs; they do not create
-extra pinned Workflow v1 instances.
+handoffs. Board workflow IDs group concurrent team runs in the workboard.

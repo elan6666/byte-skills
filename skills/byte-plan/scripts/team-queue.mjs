@@ -1,6 +1,7 @@
 // Reservations are part of the workboard transaction, shared by every team workflow.
 const workflowId = /^[\p{L}\p{N}][\p{L}\p{N}_.:-]{0,99}$/u;
 const resourceId = /^[a-z][a-z0-9_-]*:[\p{L}\p{N}][\p{L}\p{N}_.:/-]{0,199}$/u;
+const skillId = /^[a-z][a-z0-9-]{0,63}$/;
 const sessionFields = ['harness', 'nativeId', 'hostId', 'profileId'];
 const exactSession = session => session && sessionFields.every(key =>
   typeof session[key] === 'string' && session[key].length > 0 && session[key].length <= 200
@@ -33,6 +34,12 @@ export function validateTeamQueue(board) {
     if (team.resources !== undefined && (!Array.isArray(team.resources) || team.resources.length > 30 ||
         !team.resources.every(key => typeof key === 'string' && key === key.normalize('NFC').toLowerCase() && resourceId.test(key)) ||
         new Set(team.resources).size !== team.resources.length)) throw Error('Use unique canonical team resource keys such as listing:shop/item');
+    if (team.skills !== undefined) {
+      if (!Array.isArray(team.skills) || team.skills.length > 30 || new Set(team.skills).size !== team.skills.length ||
+          !team.skills.every(item => typeof item === 'string' && item.length <= 500 &&
+            (skillId.test(item) || item.endsWith('/SKILL.md') && canonicalPath(item) !== '.')))
+        throw Error('Use unique skill names or project-relative paths ending in /SKILL.md');
+    }
     for (const path of task.writePaths ?? []) canonicalPath(path);
     if (teamClaim === undefined) {
       if (task.handoff || task.bridgeTaskId || task.status === 'done')

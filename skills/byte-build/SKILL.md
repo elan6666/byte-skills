@@ -60,6 +60,8 @@ compact receipt.
 When user correction or direct evidence confirms a reusable mistake, create or
 update one deduplicated `.byte-os/LESSONS.md` entry with the correction, evidence,
 and prevention rule. Exclude routine debugging, trivial slips, and sensitive data.
+When a verified lesson belongs in an instruction or skill, follow the
+[continuous improvement loop](../byte-evolve/SKILL.md).
 
 ## Adaptive execution
 

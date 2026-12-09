@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_SKILLS = {
     'byte-auto', 'byte-brainstorm', 'byte-bridge', 'byte-build',
-    'byte-design-supervise', 'byte-discuss', 'byte-do', 'byte-future',
+    'byte-design-supervise', 'byte-discuss', 'byte-do', 'byte-evolve', 'byte-future',
     'byte-plan', 'byte-relay', 'byte-research', 'byte-review', 'byte-status',
     'byte-team', 'byte-workflow',
 }

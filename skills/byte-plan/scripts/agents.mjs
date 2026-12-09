@@ -19,13 +19,29 @@ function documentPath(root,id){
  for(const name of ['.byte-os','.byte-os/agents']){const folder=projectPath(root,name);if(existsSync(folder)&&lstatSync(folder).isSymbolicLink())throw Error('Linked agent state directory');}
  return projectPath(root,join('.byte-os','agents',id+'.md'));
 }
-export function agentDocument(root,id){
- const path=documentPath(root,id);if(!existsSync(path))throw Error('Agent document does not exist: '+id);
+function readRoleDocument(root,id,path){
+ if(!existsSync(path))throw Error('Agent document does not exist: '+id);
  const info=lstatSync(path);if(!info.isFile()||info.isSymbolicLink()||info.size>256*1024)throw Error('Agent document must be a local Markdown file under 256KB');
  const content=readFileSync(path,'utf8'),title=content.match(/^#\s+(.+)$/m)?.[1]?.trim()??id;
  return {id,title,document:relative(realpathSync(root),path),sha256:hash(content),content};
 }
+export function agentDocument(root,id){
+ if(!validAgentId(id))throw Error('Use a stable agent ID without path separators');
+ const assigned=readBoard(root).agents?.find(agent=>agent.id===id)?.document;
+ return readRoleDocument(root,id,assigned?projectPath(root,assigned):documentPath(root,id));
+}
+export function useAgentDocument(root,id,document,revision=readBoard(root).revision){
+ if(!validAgentId(id)||typeof document!=='string'||!document.endsWith('.md')||isAbsolute(document)||
+     document.includes('\\')||document.split('/').includes('..'))throw Error('Use a project-relative role Markdown document');
+ const role=readRoleDocument(root,id,projectPath(root,document));
+ return writeBoard(root,revision,b=>{
+  const current=b.agents?.find(agent=>agent.id===id);
+  changeBoard(b,'agent',{...current,id,document:role.document});
+ });
+}
 export function createAgent(root,id,{title=id,content}={}){
+ if(readBoard(root).agents?.find(agent=>agent.id===id)?.document)
+  throw Error('This agent already uses an existing role document');
  const file=documentPath(root,id);mkdirSync(dirname(file),{recursive:true,mode:0o700});
  const body=content??`# ${title}\n\n## Responsibilities\nDescribe the durable role and desired outcomes.\n\n## Working method\nDescribe useful tools, references and preferences.\n\n## Inputs and deliverables\nDescribe what this agent receives and produces.\n\n## Collaboration and limits\nDescribe who to report to and the relevant working agreements.\n\nTask progress and execution receipts stay in the existing workboard, Bridge or workflow engine.\n`;
  if(!body.trim()||Buffer.byteLength(body)>256*1024)throw Error('Provide a nonempty Markdown document under 256KB');
@@ -34,11 +50,16 @@ export function createAgent(root,id,{title=id,content}={}){
  return agentDocument(root,id);
 }
 export function listAgents(root){
- const folder=projectPath(root,'.byte-os/agents');if(!existsSync(folder))return [];
- if(!lstatSync(folder).isDirectory()||lstatSync(folder).isSymbolicLink())throw Error('Agent directory must be local');
+ const folder=projectPath(root,'.byte-os/agents');
  const board=readBoard(root);
- return readdirSync(folder).filter(f=>f.endsWith('.md')&&validAgentId(f.slice(0,-3))).sort().map(f=>{
-  const doc=agentDocument(root,f.slice(0,-3));const {content,...summary}=doc;
+ const ids=new Set(board.agents?.filter(agent=>agent.document).map(agent=>agent.id));
+ if(existsSync(folder)){
+  if(!lstatSync(folder).isDirectory()||lstatSync(folder).isSymbolicLink())throw Error('Agent directory must be local');
+  for(const name of readdirSync(folder))
+   if(name.endsWith('.md')&&validAgentId(name.slice(0,-3)))ids.add(name.slice(0,-3));
+ }
+ return [...ids].sort().map(id=>{
+  const doc=agentDocument(root,id);const {content,...summary}=doc;
   return {...summary,session:board.agents?.find(a=>a.id===doc.id)?.session??null};
  });
 }
@@ -54,11 +75,35 @@ export function sameSession(selector,identity){
 }
 export function bindAgent(root,id,raw,revision=readBoard(root).revision){
  agentDocument(root,id);const session=raw===null?null:sessionIdentity(raw);
- return writeBoard(root,revision,b=>changeBoard(b,'agent',{id,...(session?{session}:{})}));
+ return writeBoard(root,revision,b=>{
+  const {session:previous,...current}=b.agents?.find(agent=>agent.id===id)??{};
+  changeBoard(b,'agent',{...current,id,...(session?{session}:{})});
+ });
+}
+function readLearningNote(root,document){
+ const path=projectPath(root,document);
+ if(!existsSync(path))return null;
+ const info=lstatSync(path);
+ if(!info.isFile()||path!==realpathSync(path)||info.size>256*1024)
+  throw Error('Use a local, unlinked learning note under 256KB: '+document);
+ const bytes=readFileSync(path),content=bytes.toString('utf8');
+ if(!Buffer.from(content).equals(bytes))throw Error('Learning notes must use UTF-8 Markdown');
+ return {document,content,sha256:hash(bytes)};
+}
+export function projectPreferences(root){
+ return readLearningNote(root,'.byte-os/USER.md');
+}
+export function roleMemory(root,id){
+ if(!validAgentId(id))throw Error('Use a stable agent ID without path separators');
+ return readLearningNote(root,join('.byte-os','agents',id,'MEMORY.md'));
 }
 export function agentContext(root,raw){
  const identity=sessionIdentity(raw),agents=(readBoard(root).agents??[]).filter(a=>a.session&&sameSession(a.session,identity));
- return {session:identity,agents:agents.map(a=>agentDocument(root,a.id)),instructions:agents.length?'Read these current role documents and the current task. They do not grant new native permissions.':'No role document is assigned to this native session. Continue ordinary authorized work; do not invent a binding.'};
+ const preferences=agents.length?projectPreferences(root):null;
+ return {session:identity,...(preferences?{preferences}:{}),agents:agents.map(a=>{
+  const memory=roleMemory(root,a.id);
+  return {...agentDocument(root,a.id),...(memory?{memory}:{})};
+ }),instructions:agents.length?'Read these role documents, relevant learned context, and the current task. Memory and role guidance grant no new permissions.':'No role document is assigned to this native session. Continue ordinary authorized work; do not invent a binding.'};
 }
 const marker='<!-- byte-agent-overview:v1 generated -->';
 function cell(value){return String(value??'').replaceAll('|','\\|').replaceAll('\n',' ');}
@@ -81,11 +126,12 @@ export function saveOrg(root,output='.byte-os/ORG.md'){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   const argv=process.argv.slice(2),get=(name,fallback)=>argv.includes(name)?argv[argv.indexOf(name)+1]:fallback;
-  if(argv.includes('--help'))console.log('agents.mjs --project PATH [--action list|create|show|bind|unbind|lead|context|org] [--id ID] [--input FILE] [--title TITLE] [--revision N] [--output .byte-os/ORG.md]\nMarkdown documents are user editable; bind uses an actual native identity. No chats or messages are created.');
+  if(argv.includes('--help'))console.log('agents.mjs --project PATH [--action list|create|use-document|show|bind|unbind|lead|context|org] [--id ID] [--document PATH] [--input FILE] [--title TITLE] [--revision N] [--output .byte-os/ORG.md]\nMarkdown documents are user editable; bind uses an actual native identity. No chats or messages are created.');
   else{
    const root=get('--project');if(!root)throw Error('--project required');const action=get('--action','list'),id=get('--id'),input=get('--input');let result;
    if(action==='list')result={agents:listAgents(root),revision:readBoard(root).revision};
    else if(action==='create')result=createAgent(root,id,{title:get('--title',id),...(input?{content:readFileSync(input,'utf8')}:{})});
+   else if(action==='use-document')result=useAgentDocument(root,id,get('--document'),get('--revision')===undefined?undefined:Number(get('--revision')));
    else if(action==='show')result=agentDocument(root,id);
    else if(action==='bind'||action==='unbind'){if(action==='bind'&&!input)throw Error('--input native-context.json required');result=bindAgent(root,id,action==='unbind'?null:JSON.parse(readFileSync(input,'utf8')),get('--revision')===undefined?undefined:Number(get('--revision')));}
    else if(action==='lead'){agentDocument(root,id);result=writeBoard(root,get('--revision')===undefined?readBoard(root).revision:Number(get('--revision')),b=>changeBoard(b,'team-lead',{agentId:id}));}

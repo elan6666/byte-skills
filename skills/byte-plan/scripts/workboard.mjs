@@ -19,6 +19,8 @@ export function validateBoard(b){
     if(!Array.isArray(b.agents)||b.agents.length>300||!b.agents.every(a=>a&&validAgentId(a.id)&&(!a.session||participant(a.session))))throw Error('Invalid agent binding');
     unique(b.agents,a=>a.id);
     for(const a of b.agents)if(a.session&&['hostId','profileId'].some(k=>a.session[k]!==undefined&&!text(a.session[k],200)))throw Error('Invalid agent session selector');
+    for(const a of b.agents)if(a.document!==undefined&&(!text(a.document,500)||!a.document.endsWith('.md')||
+      a.document.startsWith('/')||a.document.includes('\\')||a.document.split('/').includes('..')))throw Error('Invalid agent document path');
   }
   if(b.teamLead!==undefined&&(!validAgentId(b.teamLead)||!b.agents?.some(agent=>agent.id===b.teamLead&&agent.session)))
     throw Error('Bind the team lead to a native session');
@@ -82,7 +84,7 @@ export function changeBoard(b,action,value){
   else if(action==='agent'){
     b.agents??=[];const at=b.agents.findIndex(x=>x.id===value.id);
     if(b.items.some(task=>(task.agentId===value.id||b.teamLead===value.id)&&task.teamClaim&&!task.teamClaim.closed) &&
-        JSON.stringify(b.agents[at]?.session)!==JSON.stringify(value.session))
+        (JSON.stringify(b.agents[at]?.session)!==JSON.stringify(value.session)||b.agents[at]?.document!==value.document))
       throw Error('Reconcile the active team claim before rebinding its agent');
     if(at<0)b.agents.push(value);else b.agents[at]=value;
   }

@@ -158,6 +158,7 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
     const worker = field("执行岗位", "select");
     const priority = field("派单优先级（0 至 100）");
     const resources = field("共享对象（每行一个，例如 listing:shop/item）", "textarea");
+    const skills = field("任务技能（每行一个技能名或项目 SKILL.md 路径）", "textarea");
     const dependencies = field("依赖任务 ID（每行一个）", "textarea");
     if (roles.length || item?.team) {
       const group = el("details", "mission-team");
@@ -173,8 +174,9 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
       priority.input.max = 100;
       priority.input.value = item?.team?.priority ?? 0;
       resources.input.value = item?.team?.resources?.join("\n") ?? "";
+      skills.input.value = item?.team?.skills?.join("\n") ?? "";
       dependencies.input.value = item?.dependsOn?.join("\n") ?? "";
-      const fields = [team, worker, priority, resources, dependencies];
+      const fields = [team, worker, priority, resources, skills, dependencies];
       for (const entry of fields) {
         entry.input.disabled = Boolean(item?.teamClaim);
         group.append(entry.label);
@@ -220,6 +222,8 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
         const workflowIds = lines(team.input.value);
         if (workflowIds.length) {
           next.team = { workflowIds, priority: Number(priority.input.value), resources: lines(resources.input.value) };
+          const skillRefs = lines(skills.input.value);
+          if (skillRefs.length) next.team.skills = skillRefs;
           next.agentId = worker.input.value;
           next.dependsOn = lines(dependencies.input.value);
         } else {
@@ -317,6 +321,7 @@ export function mountMission({ root, api, onSnapshot, onExecution, toast }) {
         "总控 " + (snapshot.board.teamLead ?? "待绑定"),
         "优先级 " + (item.team.priority ?? 0),
         ...(item.team.resources?.length ? ["共享对象 " + item.team.resources.join("、")] : []),
+        ...(item.team.skills?.length ? ["任务技能 " + item.team.skills.join("、")] : []),
       ].join(" · ")));
       const executions = new Set([...(item.relatedBridgeTaskIds ?? []), item.bridgeTaskId].filter(Boolean));
       if (executions.size) {
