@@ -21,7 +21,7 @@ Byte Bridge 0.1 是本地会话接入原型。连接成功、消息送达、模�
 跨会话协作只走 Bridge 原生适配器。新组合使用
 `preflight --harness SOURCE --with TARGET --project PATH --json`，再按
 [统一接入与权限流程](../skills/sessionbridge-do/references/bridge-only.md)处理缺项。
-受阻不改走 CUA、键盘或直接跨聊天消息；检查结果不等于原生权限、任务执行或唤醒通过。
+正式派单受阻时，原投递先对账。快速消息可使用四个应用的 App / CLI 协作收件箱。在已授权且界面能确认原会话时，可以只打开目标唤醒已入队消息，或提示原会话领取指定收件编号。界面动作不等于任务执行。
 
 ## 应用连接
 

@@ -70,3 +70,12 @@ All six applications completed real software work, tool-driven tests, result ret
 ## Optional project management integration
 
 Ordinary projects use standalone task mode. Existing Byte state/engine remains the sole work authority. Explicitly pin project sources before starting its service. v1 imports only engine-committed start-run/return-run handoffs; the pinned engine validates its native role grammar, currently eight harness names. Engine/transport contract tests do not certify every running app's full Byte workflow. Legacy relay keeps its four-harness boundary (Codex/Claude/dsh/ZCode). Bridge never performs v1 ownership mutations or replaces arm-run/ack-return. Missing/drifted pins and unknown engines block writes; no standalone fallback. See [Byte integration](byte.md).
+
+## App and CLI inbox
+
+The local `byte-bridge inbox` commands exchange short messages and replies between
+explicitly selected Codex, DSH, Antigravity, and ZCode app or CLI conversations.
+The original recipient must run its bounded inbox wait or be cued to claim the
+specific delivery. Native enrollment is still required for structured task
+authority. A visual wake can open the original queued conversation. Reconcile
+the original delivery ID before considering a new transport.

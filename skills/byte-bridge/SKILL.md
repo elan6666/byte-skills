@@ -3,44 +3,34 @@ name: byte-bridge
 description: Connect agent chats, assign main and supervisor roles, delegate scoped work, supervise an identified long run, and return results through the bundled Byte Bridge runtime. Use for same-app or cross-app collaboration; short same-task helpers remain native subagents.
 ---
 
-For actionable work, run [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry)
-once per turn. Use the current project and exact native session. If this skill
-was selected by Byte Do after activation, reuse its registration.
+Only for actionable work in an enabled Workbench, reuse or establish
+[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
+Skip registration for read-only requests.
 
 # Byte Bridge
 
 Use existing shared project documents for detailed instructions, progress, decisions, and evidence. Update the relevant section before sending a short notification with the task identity, what changed or needs action, and the document path or link. Confirm the receiver can read the reference. For a simple one-line request or result, reply directly.
 
-## Maintain project guidance
+Follow the project's existing guidance and assigned role. Change project
+defaults only on explicit request. A one-off invocation leaves them intact.
 
-At each invocation, first read the project's `AGENTS.md` or existing `agent.md` and the current role document explicitly assigned to this chat, if any. Follow their links to the documents relevant to the task. Apply the user's latest direction when it updates older guidance.
+## 快速消息与两类原会话
 
-When edits are in scope, incorporate confirmed goals, requirements, and workflow changes as they become clear. Apply the change to the current work and update the linked plan or workflow when it is the source of truth. Update shared guidance in the project file and role-specific guidance in the assigned role document. Reread the affected section before saving, merge duplicates, replace superseded instructions, and preserve unrelated content. Keep durable rules and links in the agent guidance, with detailed goals, workflows, and evidence in their maintained documents. Keep one-off requests and progress in the task record. Leave the guidance as-is when it already fits.
-
-Reuse the project's existing default skill rule. If it has none, record the rule below in its guidance file, creating `AGENTS.md` if needed. Link `$byte-do` to its installed skill file.
-
-> Use $byte-do as the default entry for new tasks. Read and apply it first, and honor any skill or workflow explicitly selected by the user.
-
-## 快速模式（默认先走这里）
-
-绝大多数“让某个对话做件事”只需要一句话，不需要 setup / 角色 / 验收字段：
+先读 [App / CLI 接入与排队恢复](references/session-routes.md)，区分发送方和接收方各自的 App 或 CLI 原会话。不要把新建 worker 当成原会话。
 
 ```bash
-byte-bridge say "<会话名或 id>" "任务内容" --wait   # 投递并等待回复
-byte-bridge ls                                    # 列出可投递对话
-byte-bridge tail "<会话名或 id>" 3                 # 查看最近回复
-byte-bridge stop                                  # 停止本机 hub
+byte-bridge say "<Codex 原会话名或完整 ID>" "任务内容" --wait
+byte-bridge receipt "<delivery-id>"
+byte-bridge ls
 ```
 
-实现：单机常驻 hub（默认 ~/.byte-bridge，可用 BYTE_BRIDGE_HOME 覆盖）；项目只是标签，不再阻断跨目录协作。
-来源侧原生身份证明、投递去重与审计仍然保留；下面的 delegate / supervise / return 是进阶模式，仅在需要验收、监督或结果回收时使用。
-
-用 `say` 分派会产生投递回执里的 `delivery`，任务名由分派方约定。
-分派方在消息中写明回传会话，保存原投递回执。执行方完成后，通过
-`say` 回传到该会话，附原任务名、原投递 ID、产物路径、SHA-256 和结果。
-`status --task` 查询进阶任务台账。仅用 `say` 投递时，按已保存的投递回执核对；
-按约定任务名查到 `task_missing` 属于预期结果。通过 `delegate` 分派时，
-按回执里的 `task_id` 查询和回传，保留原任务身份。
+Codex 的快速投递优先询问原桌面所有者，找不到时走原生队列。
+排队只代表已有投递记录。队列没有消费时，可以用已授权的视觉工具打开
+准确的原线程，核对原 delivery ID，避免把任务重复发一遍。
+缺少原生接收路由时，四个应用的 App / CLI 原会话都可使用
+`byte-bridge inbox bind|post|wait|reply|receipt|detach --stdin`。
+收件由原会话主动等待，或由调用侧唤醒准确的原会话领取指定编号。
+正式派单、产物回传、独立验收仍走下面的进阶模式。
 
 ## 进阶模式
 
@@ -61,9 +51,10 @@ platform message to the exact selected peer may request that peer's own
 This enrollment-only bootstrap is not a second task queue or a business-result
 route. The peer establishes its own native identity; main checks the resulting
 binding before dispatch. Do not fill another chat's identity or assume that a
-sent activation request connected it. Once connected, use Bridge for the work.
-Never substitute CUA, typing, clipboard or another delivery queue for uncertain
-Bridge tasks. Ordinary local editing and tests remain available.
+sent activation request connected it. Once a send is attempted, reconcile that attempt before any other route.
+A visual wake can open the exact queued conversation or cue an already
+recorded inbox delivery. It never replays task text for a pending attempt.
+See the [wake and recovery contract](references/session-routes.md).
 
 For a new pair or a connection failure, read the
 [Bridge-only connection procedure](references/bridge-only.md). Inspect only the
@@ -94,8 +85,8 @@ real artifact return still need verification.
 | “What happened?” | Read status; recover the same request/message if delivery is uncertain. |
 | “Bring the result back and continue” | Return evidence; main independently verifies and actually executes the authorized next step. |
 
-For a short bounded wait in the current task, an authorized native subagent is
-usually enough. Bridge is for independently identified chats and agent apps.
+Use the current command handle for a short wait. Reserve Bridge for
+independently identified chats and agent apps.
 
 ## Use the bundled runtime
 
@@ -117,13 +108,9 @@ for an existing Byte project, bind the exact source before starting its service.
 Inspect `context` and query `sessions` by the user's alias. Require a unique
 native identity including app, host, profile and runtime generation. Never fill
 in another session's identity, borrow its environment, or use a “latest” file.
-Other apps enroll using their own native plugin/extension. A newly managed ACP
-session is a different mode from attaching an existing TUI. When targeting an
-Antigravity desktop session and `bridge.py` reports `unsupported_harness`, use
-the companion ACP/transcript bridge `../byte-workflow/scripts/ag_say.py` (`ls`,
-read-only `tail`, or `say`) together with `.byte-os/coordination/ag-wake.json`
-+ `zero_token_loop.py wait-signal` (prefer signal files when a native desktop
-session is already waiting, so its interactive permissions stay intact).
+Other apps enroll through their native plugin or use the cooperative inbox.
+For Antigravity Desktop, use the original app route or inbox wake. CLI ACP
+resume is a separate route and is not proof of Desktop attachment.
 
 Use `exec describe --query request.<operation> --json` and the bundled
 [generated command reference](runtime/skills/sessionbridge-do/references/commands.generated.md)

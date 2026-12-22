@@ -31,9 +31,12 @@ import {byteDoctor,byteImportRequest} from './byte.js';
 import { interactiveWizard } from './wizard.js';
 import {collaborationPreflight} from './preflight.js';
 import {quickCommand,stopHub} from './quick.js';
+import {inboxCommand} from './inbox.js';
 const help=`会桥 / SessionBridge —— 快速模式（推荐）
   say <目标> \"消息\" [--wait=秒] [--json]  直接投递一句话并等待回复（零配置，hub 常驻）
-  ls [关键词] [--json]                列出可投递的对话（Codex 线程 + 已连接会话）
+  receipt <投递编号>                   只读核对投递、收件和最终回复
+  inbox bind|post|wait|reply|receipt|detach --stdin  八类原会话协作收件箱
+  ls [关键词] [--json]                列出 Codex 线程与已连接会话
   tail <目标> [N]                     查看该对话最近 N 条回复
   stop                                停止本机 hub（等价 service stop）
 
@@ -69,7 +72,8 @@ export async function runCli(argv:string[],io:CliIO):Promise<number>{
   checkRuntime(process.version);const [command,...args]=argv;
   if(!command){if(io.isTTY)return interactiveWizard(process.cwd());io.stdout(help+'非交互环境需要明确命令。\n');return 4;}
   if(command==='--help' || command==='help'){io.stdout(help);return 0;}
-  if(command==='say'||command==='ls'||command==='tail')return quickCommand(command,args,io);
+  if(command==='say'||command==='ls'||command==='tail'||command==='receipt')return await quickCommand(command,args,io);
+  if(command==='inbox')return await inboxCommand(args,io);
   if(command==='stop')return stopHub(io);
   const supported=['say','ls','tail','stop','init','sessions','context','connect','daemon','request','delegate','supervise','return','recover','cancel','status','report','acknowledge','action','run','mcp','wizard','install','uninstall','doctor','host','describe','byte-source','byte-doctor','byte-import','setup','service','preflight'];
   if(!supported.includes(command))throw new BridgeError('invalid_command','未知命令','运行 session-bridge --help',2);

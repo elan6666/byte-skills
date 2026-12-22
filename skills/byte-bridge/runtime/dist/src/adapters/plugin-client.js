@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { digest, sessionKey } from '../protocol/canonical.js';
 import { parseEnvelope } from '../protocol/schema.js';
 import { openStore, transaction } from '../core/database.js';
@@ -27,6 +28,7 @@ export async function startPluginSession(context, options) {
         throw new Error('Native session context is unavailable');
     }
     let closed = false;
+    let renewal;
     const socket = join(dirname(defaultSocketPath(store.root)), digest(store.root + id).slice(0, 20) + '.sock');
     const listObservations = (e) => { if (!matchingIntent(store, e, binding))
         return []; return store.db.prepare('SELECT observation_json FROM plugin_observations WHERE message_id=? AND session_key=? ORDER BY seq').all(e.message_id, sessionKey(binding.identity)).map(row => JSON.parse(String(row.observation_json))); };
@@ -45,19 +47,43 @@ export async function startPluginSession(context, options) {
                 if (!acquired)
                     return { state: 'uncertain', reason: 'Native delivery was already attempted; reconcile without resending' };
                 const native = await options.deliver(e);
-                if (native) {
-                    if (native.state === 'confirmed')
-                        store.db.prepare('INSERT INTO plugin_observations(message_id,session_key,observation_json) VALUES (?,?,?)').run(e.message_id, sessionKey(binding.identity), JSON.stringify({ state: 'queued', message_id: e.message_id, session: binding.identity, native_receipt: native.native_receipt, artifacts: [] }));
+                if (native?.state === 'confirmed') {
+                    store.db.prepare('INSERT INTO plugin_observations(message_id,session_key,observation_json) VALUES (?,?,?)').run(e.message_id, sessionKey(binding.identity), JSON.stringify({ state: 'queued', message_id: e.message_id, session: binding.identity, native_receipt: native.native_receipt, artifacts: [] }));
                     return native;
                 }
+                if (native?.state === 'refused')
+                    return native;
+                if (binding.identity.harness === 'dsh' && !listObservations(e).length)
+                    await delay(250);
                 const obs = listObservations(e);
-                return obs.length ? { state: 'confirmed', native_receipt: obs[0].native_receipt } : { state: 'uncertain', reason: 'Native follow-up requested; waiting for exact input lifecycle observation' };
+                return obs.length ? { state: 'confirmed', native_receipt: obs[0].native_receipt } : native ?? { state: 'uncertain', reason: 'Native follow-up requested; waiting for exact input lifecycle observation' };
             } });
         await bindings.enroll(context.setup, binding);
         const actor = { binding_id: id, session: binding.identity, scope: { project_id: store.project_id, task_ids: ['*'], operations: ['context', 'plugin_deliver', 'plugin_reconcile', 'publish_observation'] } };
         const token = issueSessionCapability(store, actor);
         writeFileSync(connection, JSON.stringify({ socketPath: server.address, token, actor }), { flag: 'wx', mode: 0o600 });
         source = createSourceConnection(store, binding, options.signal ?? { harness: binding.identity.harness, kind: 'native_process', sha256: digest({ binding_id: id, generation: binding.identity.runtime_generation }) });
+        if (options.renewWhileCurrent && !options.expires_at) {
+            renewal = setInterval(() => {
+                try {
+                    if (closed || !options.validateCurrent())
+                        return;
+                    const expires = new Date(Date.now() + 86_400_000).toISOString();
+                    transaction(store, () => {
+                        const prior = bindings.get(id);
+                        if (!prior?.active || sessionKey(prior.identity) !== sessionKey(binding.identity))
+                            return;
+                        store.db.prepare('UPDATE bindings SET expires_at=? WHERE binding_id=? AND active=1').run(expires, id);
+                        store.db.prepare('UPDATE session_capabilities SET expires_at=? WHERE binding_id=? AND revoked=0 AND expires_at<=?').run(expires, id, prior.expires_at);
+                        binding.expires_at = expires;
+                    });
+                }
+                catch (error) {
+                    console.warn('Byte Bridge native lease renewal failed:', error instanceof Error ? error.message : 'unknown failure');
+                }
+            }, 60_000);
+            renewal.unref();
+        }
         return { binding, actor: source.actor, connection_file: source.connection_file, publish: async (e, state) => {
                 if (!options.validateCurrent() || closed)
                     throw new Error('Stale native plugin generation');
@@ -66,9 +92,10 @@ export async function startPluginSession(context, options) {
                     throw new Error('Native observation input differs from the durable attempt');
                 await publishObservation(actor, { state, message_id: e.message_id, session: binding.identity, native_receipt: 'native-plugin:' + digest({ message: e.message_id, state, generation: binding.identity.runtime_generation }), artifacts: [] }, store.root);
             }, close: async () => { if (closed)
-                return; closed = true; store.db.prepare('UPDATE bindings SET active=0 WHERE binding_id=?').run(id); await server.close(); source?.close(); store.close(); rmSync(connection, { force: true }); } };
+                return; closed = true; clearInterval(renewal); store.db.prepare('UPDATE bindings SET active=0 WHERE binding_id=?').run(id); await server.close(); source?.close(); store.close(); rmSync(connection, { force: true }); } };
     }
     catch (error) {
+        clearInterval(renewal);
         await server?.close();
         source?.close();
         store.close();

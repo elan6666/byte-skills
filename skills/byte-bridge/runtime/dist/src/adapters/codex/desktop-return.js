@@ -89,27 +89,34 @@ export async function openDesktopReturnOwner(home, threadId, cwd) {
             socket.destroy();
             return null;
         }
+        async function start(messageId, text) {
+            const method = 'thread-follower-start-turn';
+            const input = [{ type: 'text', text, text_elements: [] }];
+            const reply = await request(method, 2, { conversationId: threadId, turnStart: {
+                    request: { threadId, input, clientUserMessageId: messageId }, context: { inheritThreadSettings: true },
+                } }, owner);
+            if (reply.resultType !== 'success' || reply.handledByClientId !== owner || reply.method !== method) {
+                throw new Error('Desktop owner did not confirm start; reconcile the same message ID');
+            }
+            return `desktop:start:${messageId}`;
+        }
         return {
             close: () => socket.destroy(),
+            start,
             async send(messageId, text) {
                 const input = [{ type: 'text', text, text_elements: [] }];
                 const steer = 'thread-follower-steer-turn';
-                const start = 'thread-follower-start-turn';
-                let method = steer;
                 const restoreMessage = { id: messageId, cwd, text, createdAt: Date.now(), context: { prompt: text, workspaceRoots: [cwd] } };
-                let reply = await request(steer, 1, { conversationId: threadId, input, clientUserMessageId: messageId, restoreMessage, attachments: [] }, owner);
+                const reply = await request(steer, 1, { conversationId: threadId, input, clientUserMessageId: messageId, restoreMessage, attachments: [] }, owner);
                 const inactive = `Cannot steer conversation ${threadId} because its active turn already ended`;
                 const sameOwner = reply.handledByClientId === undefined || reply.handledByClientId === owner;
                 if (sameOwner && reply.resultType === 'error' && (reply.error === inactive || reply.error === `Error: ${inactive}`)) {
-                    method = start;
-                    reply = await request(start, 2, { conversationId: threadId, turnStart: {
-                            request: { threadId, input, clientUserMessageId: messageId }, context: { inheritThreadSettings: true },
-                        } }, owner);
+                    return start(messageId, text);
                 }
-                if (reply.resultType !== 'success' || reply.handledByClientId !== owner || reply.method !== method) {
-                    throw new Error(`Desktop owner did not confirm ${method}; reconcile the same message ID`);
+                if (reply.resultType !== 'success' || reply.handledByClientId !== owner || reply.method !== steer) {
+                    throw new Error(`Desktop owner did not confirm ${steer}; reconcile the same message ID`);
                 }
-                return `desktop:${method === steer ? 'steer' : 'start'}:${messageId}`;
+                return `desktop:steer:${messageId}`;
             },
         };
     }

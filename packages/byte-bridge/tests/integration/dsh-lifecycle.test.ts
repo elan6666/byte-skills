@@ -33,3 +33,24 @@ test('DSH late original sessions enroll, dispose, and reopen with a new generati
  const rows=bindings();assert.equal(rows.length,2);assert.equal(rows[1]!.active,1);assert.notEqual(JSON.parse(String(rows[0]!.identity_json)).runtime_generation,JSON.parse(String(rows[1]!.identity_json)).runtime_generation);
  await dispose();assert.equal(registered,false);assert.equal(bindings().filter(r=>r.active===1).length,0);
 });
+
+test('DSH keeps only the exact permitted live TUI binding usable across lease expiry',async t=>{
+ const {root,cleanup}=tempRoot();t.after(cleanup);
+ t.mock.timers.enable({apis:['Date','setInterval']});
+ const project=join(root,'project');mkdirSync(project);await initProject(project,{dryRun:false});
+ const agent={id:'live-tui',session:{header:{cwd:project}}};
+ let allowed=true;
+ const ctx={get:()=>({dir:root,startedBundles:['@deepseek-ai/dsh-tui-app']}),agents:{get:()=>agent},remoteAccess:{allows:()=>allowed},tools:{register:()=>()=>{}},on:()=>()=>{}} as unknown as Context;
+ const dispose=await installDsh(ctx,{sessions:[{session_id:agent.id,root:project}]},(_envelope,text)=>createUserMessage({content:[{type:'text',text}],source:{kind:'user'}}));
+ t.after(dispose);
+ const store=openStore(project);t.after(()=>store.close());
+ const initial=store.db.prepare('SELECT binding_id,expires_at FROM bindings').get()!;
+ t.mock.timers.tick(60_000);
+ const renewed=store.db.prepare('SELECT binding_id,expires_at FROM bindings').get()!;
+ assert.equal(renewed.binding_id,initial.binding_id);
+ assert.ok(String(renewed.expires_at)>String(initial.expires_at));
+ assert.ok(store.db.prepare('SELECT expires_at FROM session_capabilities').all().every(row=>row.expires_at===renewed.expires_at));
+ allowed=false;t.mock.timers.tick(60_000);
+ assert.equal(store.db.prepare('SELECT expires_at FROM bindings').get()?.expires_at,renewed.expires_at);
+ await dispose();
+});

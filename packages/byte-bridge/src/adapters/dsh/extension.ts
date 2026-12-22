@@ -28,7 +28,7 @@ export interface DshPluginConfig { sessions:readonly DshSessionConfig[]|DshAutoS
 
 export async function installDsh(ctx:Context, config:DshPluginConfig, makeMessage:(envelope:Envelope,text:string)=>UserMessage):Promise<()=>Promise<void>> {
  const profile=ctx.get('profileContext') as ProfileContext|undefined;
- if(!profile || profile.startedBundles.some(name=>/sdk|headless/.test(name)) || !profile.startedBundles.some(name=>/web-app|desktop/.test(name)))throw new Error('Native Web/Desktop profile proof required; a new SDK is managed');
+ if(!profile || profile.startedBundles.some(name=>/sdk|headless/.test(name)) || !profile.startedBundles.some(name=>/web-app|desktop|(?:^|\/)dsh-(?:tui|cli)(?:-app)?$/.test(name)))throw new Error('Native Web, Desktop or TUI profile proof required; a new SDK is managed');
  const auto=config.sessions==='auto';
  if(!auto && (!Array.isArray(config.sessions) || new Set(config.sessions.map(s=>s.session_id)).size!==config.sessions.length))throw new Error('Configure unique original DSH sessions explicitly');
  // Single-machine hub: "auto" enrolls every original agent in this host, no session list required.
@@ -48,7 +48,7 @@ export async function installDsh(ctx:Context, config:DshPluginConfig, makeMessag
   if(pending.has(agent))return pending.get(agent);
   const operation=(async()=>{
    const store=openStore(s.root),generation=randomUUID(),setup=issueEnrollment(store),identity={harness:'dsh',host_id:hostname(),profile_id:digest(realpathSync(profile.dir)),native_session_id:String(agent.id),project_id:store.project_id,runtime_generation:generation};store.close();
-   const handle=await startPluginSession({setup,native_proof:{binding_id:randomUUID(),identity,challenge_id:randomUUID(),response:randomUUID(),expires_at:new Date(Date.now()+30000).toISOString()}},{root:s.root,alias:s.alias??'dsh',validateCurrent:()=>current(agent,s.cwd),deliver:async envelope=>enqueueOnOriginalAgent({ctx,agent,sessionId:agent.id,generation,makeMessage},envelope)});
+   const handle=await startPluginSession({setup,native_proof:{binding_id:randomUUID(),identity,challenge_id:randomUUID(),response:randomUUID(),expires_at:new Date(Date.now()+30000).toISOString()}},{root:s.root,alias:s.alias??'dsh',renewWhileCurrent:true,validateCurrent:()=>current(agent,s.cwd),deliver:async envelope=>enqueueOnOriginalAgent({ctx,agent,sessionId:agent.id,generation,makeMessage},envelope)});
    if(!current(agent,s.cwd)){await handle.close();return;}
    byAgent.set(agent,{handle,root:s.root});
   })();
@@ -82,6 +82,7 @@ export async function installDsh(ctx:Context, config:DshPluginConfig, makeMessag
  };
  try{
   if(selected){for(const id of selected.keys()){const agent=ctx.agents.get(id as SessionId);if(agent)await connect(agent);}}
+  else {for(const agent of ctx.agents.roots())await connect(agent);}
   return dispose;
  }catch(error){await dispose();throw error;}
 }

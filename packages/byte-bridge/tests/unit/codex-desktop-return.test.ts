@@ -89,3 +89,12 @@ for (const mode of ['active', 'idle', 'reject', 'wrong-owner'] as const) {
   } finally { connection.close(); }
  });
 }
+
+test('a new desktop assignment starts a turn without steering unrelated work', {skip:process.platform!=='darwin'},async t=>{
+ const {connection,requests}=await desktop(t,'active');
+ try{
+  assert.equal(await connection.start(message,'new assignment'),`desktop:start:${message}`);
+  assert.deepEqual(requests.map(r=>r.method),['initialize','thread-owner-discovery',start]);
+  assert.equal(requests[2]?.targetClientId,owner);
+ }finally{connection.close();}
+});

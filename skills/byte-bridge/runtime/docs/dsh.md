@@ -48,9 +48,12 @@ Obtain IDs and working directories from the selected original sessions. `cwd`
 can be omitted only when it equals `root`. An explicit cwd pin allows a selected
 existing chat to keep its original working directory while using the selected
 Bridge project; it does not change the chat's filesystem permissions. Other
-sessions are never enrolled automatically. The plugin handles already loaded
-Agents and later `agent/created` events, revokes a disposed Agent, and issues a
-new generation when it reopens. Native remote-access checks still apply.
+sessions are never enrolled automatically. The plugin handles already loaded Agents and later `agent/created` events,
+revokes a disposed Agent, and issues a new generation when it reopens. A
+configured live Agent can renew the binding while the same Host and native
+remote-access grant remain intact. Task deadlines and service lifetime remain
+independently bounded. Original TUI profiles require the relevant Cordis host
+bundle and installed plugin.
 
 The model uses `sessionbridge_request({method,params})`. A person can use the
 same guarded native tool from its original chat without invoking a model:
