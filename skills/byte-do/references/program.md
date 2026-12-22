@@ -56,6 +56,14 @@ the actual setting and report the gap. A snapshot is historical.
   or dependency once in `events/<id>.md` using a fresh lowercase slug and
   atomic publication. Mixed-case ASCII IDs are preserved. Names differing only in case conflict within a lane. Use authorized native delivery to point the recipient
   to this exact event. Continue other authorized work without waiting on review.
+- For a multi-write event, finish and check `events/.draft-<id>.md` in your lane.
+  A dot-prefixed file stays outside the inbox. Run
+  `program.mjs emit --session beta:app:b --lane compat --id <id> --hash <draft SHA-256>`
+  from the project root. It publishes the exact checked bytes in one step,
+  preserves the draft, and refuses to replace an existing event. An owner can
+  remove their temporary draft after verifying the returned digest. On an
+  interrupted return, check `status` before retrying. An event hash covers the
+  document only. Check referenced artifacts separately.
 - The coordinator reads the evidence and records the actual disposition with
   `program.mjs ack --session alpha:app:a --lane compat --id <id> --hash <event SHA-256> --decision "<decision>"`.
   This creates `receipts/<id>.md` once. Acknowledgment does not approve the

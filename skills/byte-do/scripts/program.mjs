@@ -201,6 +201,21 @@ export function waitProgram(root,{signal}={}) {
   });
 }
 
+// A draft can take several writes. Only its hash-checked snapshot is visible to waiters.
+export function emitEvent(root,{session,lane,id,hash}) {
+  const p=readProgram(root),l=p?.lanes.find(a=>a.id===lane);
+  required(p?.status==='active' && l?.claim==='claimed' && l.owner===session);
+  required(typeof id==='string' && /^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/.test(id));
+  required(!l.events.some(e=>e.id.toLowerCase()===id.toLowerCase()));
+  const dir=l.dir+'/events', name=id+'.md';
+  const raw=bytes(root,dir+'/.draft-'+name);
+  required(sha(raw)===hash && new TextDecoder('utf-8',{fatal:true}).decode(raw).trim());
+  required(publish(folder(root,dir),name,raw));
+  const after=readProgram(root)?.lanes.find(a=>a.id===lane)?.events.find(e=>e.id===id);
+  required(after?.state==='pending' && after.sha256===hash);
+  return after;
+}
+
 // The caller has reviewed the event. Refuse changed evidence and competing decisions.
 export function acknowledge(root,{session,lane,id,hash,decision}) {
   const p=readProgram(root),l=p?.lanes.find(a=>a.id===lane);
@@ -262,10 +277,11 @@ if(import.meta.main){
     Object.fromEntries(['lane','id','hash','decision','session','difficulty'].map(k=>[k,{type:'string'}]))});
   try {
     const root=process.cwd();
-    required(['status','wait','ack','profile'].includes(action));
-    if(action==='ack'&&process.env.CODEX_THREAD_ID)required(v.session==='codex:app:'+process.env.CODEX_THREAD_ID||
+    required(['status','wait','emit','ack','profile'].includes(action));
+    if((action==='ack'||action==='emit')&&process.env.CODEX_THREAD_ID)required(v.session==='codex:app:'+process.env.CODEX_THREAD_ID||
       v.session==='codex:cli:'+process.env.CODEX_THREAD_ID);
     const result=action==='profile'?resolveProfile(root,v.session,v.difficulty):
+      action==='emit'?emitEvent(root,v):
       action==='wait'?await waitProgram(root):action==='ack'?acknowledge(root,v):readProgram(root);
     console.log(JSON.stringify(result));
     if(result?.invalid?.length||result?.unhandled?.some(e=>e.state==='conflict'))process.exitCode=2;

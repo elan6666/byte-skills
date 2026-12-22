@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync, unlinkSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exchange } from '../../../skills/byte-do/scripts/handoff.mjs';
-import { readProgram, readProgress, programHints, waitProgram, acknowledge } from '../../../skills/byte-do/scripts/program.mjs';
+import { readProgram, readProgress, programHints, waitProgram, acknowledge, emitEvent } from '../../../skills/byte-do/scripts/program.mjs';
 import { displaySnapshot } from '../lib/workboard.mjs';
 import { resolveProfile } from '../../../skills/byte-do/scripts/program.mjs';
 import { applyTodoAction, emptyTodos } from '../../../skills/byte-do/scripts/todo.mjs';
@@ -75,6 +76,45 @@ function fixture(t){
   save();
   return {root,write,p,save};
 }
+test('incomplete drafts never trigger review, publication binds a complete snapshot', {timeout:4000}, async t=>{
+  const {root,p,write}=fixture(t);
+  const ready=waitProgram(root);
+  const path='work/a/events/.draft-stage-1.md';
+  const body='a complete event\n第二段\n';
+  const hash=createHash('sha256').update(body).digest('hex');
+  const args={lane:'a',session:p.lanes[0].owner,id:'stage-1',hash};
+  write(path,'a complete event\n');
+  assert.throws(()=>emitEvent(root,args));
+  assert.deepEqual(readProgram(root).unhandled,[]);
+  write(path,body);
+  assert.throws(()=>emitEvent(root,{...args,session:p.lanes[1].owner}));
+  assert.equal(emitEvent(root,args).sha256,hash);
+  write(path,'new draft');
+  assert.equal((await ready).unhandled[0].sha256,hash);
+  assert.throws(()=>emitEvent(root,args));
+  assert.throws(()=>emitEvent(root,{...args,id:'STAGE-1'}));
+  assert.equal(acknowledge(root,{...args,session:p.lead,decision:'verified'}).state,'handled');
+  assert.throws(()=>emitEvent(root,args));
+  assert.deepEqual(readProgram(root).unhandled,[]);
+});
+test('event drafts require a live owner, valid ID, regular file and nonblank UTF-8',t=>{
+  const {root,p,write,save}=fixture(t);
+  const path='work/a/events/.draft-item.md';
+  const args={lane:'a',id:'item',session:p.lanes[0].owner};
+  function reject(data,overrides={}) {
+    write(path,data);
+    assert.throws(()=>emitEvent(root,{...args,hash:createHash('sha256').update(data).digest('hex'),...overrides}));
+  }
+  reject('   ');
+  reject(Buffer.from([0xff]));
+  reject('text',{id:'../item'});
+  p.status='paused';save();reject('text');
+  p.status='active';save();
+  unlinkSync(join(root,path));
+  symlinkSync(join(root,'policy.md'),join(root,path));
+  assert.throws(()=>emitEvent(root,{...args,hash:createHash('sha256').update('project limits').digest('hex')}));
+  assert.deepEqual(readProgram(root).unhandled,[]);
+});
 test('scoped recovery metadata, durable state survives first reviewed handoff',t=>{
   const {root,write,p}=fixture(t);
   write('work/a/current.md','private details');
