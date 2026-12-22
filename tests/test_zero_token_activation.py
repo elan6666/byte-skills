@@ -44,6 +44,51 @@ class ZeroTokenActivationTests(unittest.TestCase):
     def rows(self):
         return json.loads((self.state / "active-runs.json").read_text())["runs"]
 
+    def watcher(self, action, *args):
+        output = subprocess.check_output(
+            [sys.executable, "-B", str(WATCH), action, "--project", str(self.root), *args],
+            text=True, timeout=10,
+        )
+        return json.loads(output)
+
+    def test_manifest_review_is_opt_in_and_preserves_positive_intervals(self):
+        watch_dir = self.state / "round-04"
+        watch_dir.mkdir()
+        (watch_dir / "result-steer-input.json").write_text('{"task_id":"fixture"}')
+        receipts = self.state / "coordination/receipts"
+        receipts.mkdir(parents=True)
+        counter = receipts / "zero-token-loop-state.json"
+        for flags, prior, expect_note in [
+            ([], 2, False), (["--retro-every", "0"], 0, False),
+            (["--retro-every", "3"], 1, False), (["--retro-every", "3"], 2, True),
+        ]:
+            with self.subTest(flags=flags, prior=prior):
+                cfg = self.watcher("init", "--lead", "codex:fixture", *flags)["config"]
+                counter.write_text(json.dumps({"wake_count": prior}))
+                record = self.watcher("tick", "--dry-run")["records"][0]
+                self.assertEqual(record["event"], "pending_manifest")
+                self.assertEqual(cfg["retrospective_file"] in record["transport"]["message"], expect_note)
+                self.assertEqual(json.loads(counter.read_text()), {"wake_count": prior})
+
+    def test_idle_notification_does_not_force_retrospective_or_new_assignment(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from types import SimpleNamespace
+        from unittest import mock
+
+        with mock.patch.object(sys, "path", [str(WATCH.parent), *sys.path]):
+            import zero_token_loop as watcher
+        cfg = self.watcher("init", "--lead", "codex:fixture")["config"]
+        idle = {"id": "fixture", "name": "fixture", "updated_at": 1, "idle_minutes": 80}
+        output = StringIO()
+        with mock.patch.object(watcher, "get_codex_thread_idle", return_value=idle), redirect_stdout(output):
+            watcher.cmd_tick(SimpleNamespace(project=self.root, dry_run=True))
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["action"], "notified_idle_recovery")
+        message = result["transport"]["message"]
+        self.assertNotIn(cfg["retrospective_file"], message)
+        self.assertNotIn("分配下一阶段任务", message)
+
     def test_registers_live_job_then_accepts_matching_receipt_in_same_row(self):
         code, observation = self.wait()
         self.assertEqual((code, observation["state"]), (2, "timeout"))
@@ -109,6 +154,54 @@ class ZeroTokenActivationTests(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("different repository identities", p.stderr)
+
+    def test_workflow_accepts_antigravity_session(self):
+        import importlib.util
+        wf_path = ROOT / "skills/byte-workflow/scripts/workflow.py"
+        spec = importlib.util.spec_from_file_location("byte_wf_mod", wf_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        sid = "antigravity:00000000-0000-4000-8000-000000000001"
+        self.assertEqual(mod.session(sid), sid)
+
+    def test_remote_ssh_keepalive_and_timeout_resilience(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest import mock
+
+        scripts_dir = str(ROOT / "skills/byte-workflow/scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import zero_token_loop as ztl
+        import zero_token_runs as ztr
+
+        captured = []
+
+        def fake_run(cmd, **kwargs):
+            captured.append(cmd)
+            return SimpleNamespace(returncode=0, stdout='{"state":"running","progress":null}', stderr="")
+
+        args = SimpleNamespace(
+            pid=12345, start_ticks=None, command_sha256=None,
+            done_file=None, log_file=None, error_regex="ERROR",
+            progress_file=None, host="user@host", ssh_key=None,
+        )
+        with mock.patch.object(ztr.subprocess, "run", side_effect=fake_run):
+            ev = ztr.observe(args, {})
+        self.assertEqual(ev["state"], "running")
+        cmd = captured[0]
+        self.assertIn("ServerAliveInterval=15", cmd)
+        self.assertIn("ServerAliveCountMax=3", cmd)
+        self.assertIn("BatchMode=yes", cmd)
+
+        # Verify check_active_runs gracefully survives SSH TimeoutExpired without crashing daemon tick
+        (self.state / "active-runs.json").write_text(json.dumps({
+            "runs": [{"id": "r1", "status": "running", "host": "user@host", "pid": 9999}]
+        }))
+        with mock.patch.object(ztl.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd="ssh", timeout=20)):
+            active_count, alerts = ztl.check_registered_runs(self.root)
+        self.assertEqual(active_count, 1)
+        self.assertEqual(alerts, [])
 
 
 if __name__ == "__main__":

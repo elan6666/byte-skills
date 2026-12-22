@@ -1,34 +1,36 @@
 schema_version: 1
 id: experiment-research
-version: 18
-description: 通用实验研究。研究者围绕共同目标连续探索，根据观测决定下一步，在有值得讨论的结论时交付整批证据。
+version: 20
+description: 高信任通用实验研究。以轻量化编制（常驻主研+独立评审+薄层总控，红队复算按需触发）、零 token 确定性门禁与多算力池（远端 GPU 错峰 + 授权 Colab DEV-ONLY）驱动连续探索，严守全量覆盖、线性版本化、诚实止损与阶段三段式汇报。
 start: research-batch
 parameters:
   research_question: 项目共同研究目标
-  evidence_scope: 项目许可的材料、数据和工具
-  comparison: 项目已约定的比较
-  evaluation_protocol: 项目约定的测量与验收口径
-  resource_limits: 当前获准资源
+  evidence_scope: 项目许可的材料、数据和工具（正式保留集与受限数据未经书面授权严格隔离）
+  comparison: 项目已约定的同切分、同信息、同预算强对照与破坏对应对照
+  evaluation_protocol: 项目约定的全量覆盖测量、多维度评估与验收口径（机械门禁与科学验收分列）
+  resource_limits: 当前获准算力池（远端服务器 GPU 礼貌分卡错峰 + 用户明确授权的 Colab Pro+ 仅限 DEV-ONLY 与 SHA-256 回收验签；本机仅协调与文书）
+  deterministic_gate: 上算力前 preflight 与送审前 audit-event 零 token 确定性信任门禁（每次审稿新缺陷反哺为永久回归规则）
+  version_registry: 冻结基线不变，正式迭代按线性递增版本号登记版本总账与共享待办 .byte-os/todos.json
+  quota_balancing: 可选跨端额度动态均衡（默认关闭 quotaBalancing.enabled=false；仅在用户显式开启时按余量向高额度端倾斜重代码/多假设矩阵/服务端执行并严守保留线）
   problem: 见项目目标
   baseline: 见项目比较约定
 acceptance:
   - id: research-outcome
     scope: workflow
-    description: 证据回答了项目登记的问题，满足用户约定的交付。
+    description: 证据完整覆盖约定场景与强对照，回答项目登记的问题，满足用户约定的交付与诚实边界。
     checks: {fact: registered_outcome_met, op: eq, value: true}
   - id: evidence-verification
     scope: workflow
-    description: 关键主张经过相称的独立核验，结论说明适用范围与不确定性。
+    description: 关键主张通过零 token 确定性门禁及相称的独立复核/按需红队复算，结论说明适用范围、失败边界与不确定性。
     checks: {fact: key_evidence_independently_verified, op: eq, value: true}
 steps:
   research-batch:
     owner: main
     action: >-
-      将共同目标 ${research_question}、已有事实和证据入口交给研究者；补充问题为 ${problem}。
-      研究者在 ${evidence_scope} 和 ${resource_limits} 内自主决定问题、方法、次序和工具。
-      沿同一任务追踪有意义的观察，依据结果继续、深入、改题或收束。日常进展写在原记录。
-      可复核结果改变研究判断或投入、足以回答问题，或现有证据已到极限时集中交付。
-      需要其他岗位解决的权限、资源或数据依赖可随时协调，解决后沿原任务继续。
+      将共同目标 ${research_question}、版本总账 ${version_registry}、已有事实与共享待办交予研究者；补充问题为 ${problem}。
+      研究者在 ${evidence_scope} 和 ${resource_limits} 内自主决定方法、消融与验证次序，严禁挑条件作弊或修改已 ack 不可变事件。
+      任何重计算上远端 GPU 或授权 Colab 前必须先通过 ${deterministic_gate} 的 preflight 检查（Colab 严禁上传正式保留集或凭据，回收制品逐件校验 SHA-256）。
+      当形成可复核阶段结果、触发诚实止损边界或完成关键修复时，先过 audit-event 门禁再落盘不可变事件并集中交付评审。
     acceptance:
       any:
         - {fact: batch_evidence_ready, op: eq, value: true}
@@ -40,15 +42,21 @@ steps:
   supervised-run:
     owner: main
     wait_owner: supervisor
-    action: 按授权交接实际作业；收到终态后回到同批研究，依据输出或故障继续判断。
+    action: >-
+      核查目标算力余量（服务器 nvidia-smi 礼貌分卡或授权 Colab 合法 DEV-ONLY 会话）后按授权交接实际作业，
+      使用原生完成事件或零 token 守望等待终态（禁止模型轮询或裸挂长 SSH）；
+      收到终态并校验产物 SHA-256 后回到同批研究，依据真实输出继续判断。
     acceptance: {fact: run_result_recorded, op: eq, value: true}
     transitions: [{to: research-batch}]
   review:
     owner: main
     action: >-
-      复核本批主张、关键证据和适用范围，记录对下一步的影响。
-      确认性研究使用项目的 ${evaluation_protocol} 与 ${comparison}，基线补充为 ${baseline}。
-      达到总目标时验收；还有值得追的问题时，沿既有证据继续下一批。
+      先确认本批交付已通过 ${deterministic_gate} 零 token 机械门禁且散列稳定；
+      由独立评审按 ${evaluation_protocol} 与 ${comparison}（基线补充为 ${baseline}）核查核心主张、最强替代解释与失败边界，
+      冻结版本前或遇重大分歧时按需定向触发一次独立红队复算（完事即回归静默）。
+      任何新发现的工程/泄露缺陷立刻反哺固化为门禁回归规则；被强对照证伪的主张果断止损撤回。
+      仅在阶段性成果、重大风险拦截或需用户拍板时，按「大白话铺垫 → 极简版本号/场景/指标对照表 → 改进与决策项」分课题向用户汇报。
+      达到总目标时验收；还有值得追的问题时，沿既有证据挂新版本号继续下一批。
     acceptance: {fact: decision_and_evidence_recorded, op: eq, value: true}
     transitions:
       - when: {overall_accepted: true}

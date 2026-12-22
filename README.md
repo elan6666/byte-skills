@@ -13,7 +13,7 @@ With Git, Bash, and Python 3 installed, run:
 ```bash
 git clone https://github.com/elan6666/byte-skills.git
 cd byte-skills
-./install.sh --all
+./install.sh
 ```
 
 Refresh your client’s skills, then try this in Codex:
@@ -22,24 +22,26 @@ Refresh your client’s skills, then try this in Codex:
 $byte-do Implement this change, run the relevant checks, and show the evidence.
 ```
 
-The installer puts the Byte skills in `~/.agents/skills` and `~/.codex/skills`. Invocation syntax varies by client.
+The default target is `~/.agents/skills`. Add another target only for a client that needs its own copy. Preserve existing links to a shared installation.
 
 <details>
 <summary>Other clients, Bridge, and project-local installs</summary>
 
 - Set a custom directory with `./install.sh --target PATH`. Back up local customizations before reinstalling because matching Byte skill directories are replaced.
-- For cross-chat delivery, run `./install.sh --all --bridge`. Bridge requires Node.js 24.15–24.x. See the [connection guide](skills/byte-bridge/references/setup.md) and [client support matrix](packages/byte-bridge/docs/support.en.md).
+- For cross-chat delivery, run `./install.sh --bridge`. Bridge requires Node.js 24.15–24.x. See the [connection guide](skills/byte-bridge/references/setup.md) and [client support matrix](packages/byte-bridge/docs/support.en.md).
 - For a project-local Codex install, run `npx skills@1.7.4 add elan6666/byte-skills --skill '*' --agent codex --yes --copy` from that project. To use Bridge with this install, also run `python3 .agents/skills/byte-bridge/scripts/bridge.py bootstrap`.
-- To compare installed copies against the checkout, run `./install.sh --all --check`.
+- To compare installed copies against the checkout, run `./install.sh --check`.
 
 </details>
 
 ## Choose a skill
 
+Describe the outcome, constraints and acceptance criteria. Let the agent choose its approach and tools. Keep a project-selected `byte-do` entry. Consult other skills for concrete state, handoff or protocol needs.
+
 | Start with | When you need it |
 | --- | --- |
-| [`byte-do`](skills/byte-do/SKILL.md) | Describe a task and let Byte select the relevant skills and checks. |
-| [`byte-auto`](skills/byte-auto/SKILL.md) | Carry an authorized task through implementation, verification, and acceptance. |
+| [`byte-do`](skills/byte-do/SKILL.md) | Apply project conventions and let the current host handle ordinary work. |
+| [`byte-auto`](skills/byte-auto/SKILL.md) | Recover ownership and evidence after an interruption, external job, or cross-chat return. |
 | [`byte-team`](skills/byte-team/SKILL.md) | Assign a lead and worker roles, bind their chats, and queue work shared across workflows. |
 | [`byte-workflow`](skills/byte-workflow/SKILL.md) | Save repeatable steps, branches, and acceptance criteria. Check the active step before proceeding. |
 | [`byte-bridge`](skills/byte-bridge/SKILL.md) | Send scoped work to another chat or supported client and bring back results with evidence. |
@@ -57,9 +59,15 @@ In a team, the lead assigns a scoped task, the worker returns the result and its
 
 </details>
 
+## As models and clients improve
+
+Preserve domain knowledge, project protocols, permissions, resource limits, ownership and evidence. Let the host drive iteration. When Persistent is active, skip extra Goals, Stop hooks and model timers for the same phase. Use [scripted observation](skills/byte-workflow/references/zero-token-loop.md) for external jobs and verify actual return before promising unattended continuation. Periodic review reminders default to off in new configurations.
+
+After an upgrade, compare native execution and Byte on a case that previously failed. Look at outcome quality, unintended actions, recovery, elapsed time and usage. Retire instructions when the host meets the same requirements. Keep remaining constraints close to the behavior they govern. Prefer tests for mechanically verifiable conditions. See [Byte Evolve](skills/byte-evolve/SKILL.md).
+
 ## Byte Workbench
 
-See the task board, collaboration graph, and Pixel Office in one local dashboard. The cover shows the Workbench’s built-in demo with sample data.
+One pixel studio shows desks, handoffs, task evidence and optional compute readings. The cover shows an earlier demo with sample data.
 
 ```bash
 cd apps/byte-workbench

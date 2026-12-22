@@ -1,0 +1,273 @@
+#!/usr/bin/env node
+// A program belongs to the checkout. It never starts a model or sends a message.
+import { createHash } from 'node:crypto';
+import { readdirSync, lstatSync, watch } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { validPath, folder, bytes, readRecord, publish } from './handoff.mjs';
+
+const sha = b => createHash('sha256').update(b).digest('hex');
+const key = /^[a-z0-9][a-z0-9-]{0,95}$/;
+const endpoint = /^[a-z][a-z0-9_-]{0,39}:(app|cli):[A-Za-z0-9._-]{1,180}$/;
+const required = ok => { if (!ok) throw Error('Invalid project program'); };
+function optional(fn, fallback=null) {
+  try { return fn(); } catch(e) { if (e.code==='ENOENT') return fallback; throw e; }
+}
+function names(root,dir) {
+  return optional(()=>readdirSync(folder(root,dir)).filter(n=>!n.startsWith('.')&&n.endsWith('.md')).sort(),[]);
+}
+function progress(root,lane) {
+  const path=lane.dir+'/current.md';
+  const doc=optional(()=>bytes(root,path));
+  return doc && {path, sha256:sha(doc), updatedAt:lstatSync(join(root,path)).mtime.toISOString()};
+}
+function scanLane(root,lead,lane) {
+  const {id,owner,title,handoff,dir}=lane;
+  const base={id,owner,title,handoff,dir};
+  try {
+    const h=readRecord(root,handoff);
+    required(h.from===lead && h.to===owner && h.requestSha256===lane.requestSha256);
+    required(sha(bytes(root,h.brief.path))===h.brief.sha256);
+    if (h.result) required(sha(bytes(root,h.result.path))===h.result.sha256);
+    const eventsDir=dir+'/events', receiptsDir=dir+'/receipts';
+    const files=names(root,eventsDir), responses=new Set(names(root,receiptsDir));
+    const events=[];
+    // Preserve exact event names across harnesses, including on case-insensitive disks.
+    const all=new Set([...files,...responses]), folded=new Map();
+    for (const name of all) {
+      const k=name.toLowerCase();
+      folded.set(k,(folded.get(k)??0)+1);
+    }
+    for (const name of all) {
+      const path=eventsDir+'/'+name;
+      const event={id:name.slice(0,-3),path,state:'conflict'};
+      events.push(event);
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,95}$/.test(event.id) || folded.get(name.toLowerCase())!==1) continue;
+      try {
+        const raw=bytes(root,path);
+        if(!raw.toString().trim())continue;
+        event.sha256=sha(raw);
+        if (!responses.has(name)) event.state='pending';
+        else {
+          const [hash,...body]=bytes(root,receiptsDir+'/'+name).toString().split(/\r?\n/);
+          if (hash===event.sha256 && body.join('').trim()) event.state='handled';
+        }
+      } catch { /* missing event, malformed document or symlink: keep conflict visible */ }
+    }
+    const current=progress(root,lane);
+    if (h.state==='prepared' && (current||events.length)) throw Error('Unclaimed lane');
+    return {...base, claim:h.state, decision:h.decision, current, events};
+  } catch { return {...base, claim:'invalid', events:[]}; }
+}
+function scanPausedLane(root,lane) {
+  const id=typeof lane?.id==='string'?lane.id:'';
+  const owner=typeof lane?.owner==='string'?lane.owner:'';
+  const title=typeof lane?.title==='string'?lane.title.trim():id;
+  const dir=typeof lane?.dir==='string'?lane.dir:'';
+  const explicitMode=lane?.mode==='on_demand'||lane?.mode==='paused'?lane.mode:null;
+  const mode=explicitMode||(/按需|方向|拍板|红队/.test(title)&&!/暂停静默|暂时停用/.test(title)?'on_demand':'paused');
+  let current=null;
+  if (dir && !dir.split('/').some(s=>s.startsWith('.'))) {
+    try { validPath(dir); current=progress(root,{dir}); } catch { current=null; }
+  }
+  return {id,owner,title,dir,handoff:lane?.handoff||null,mode,current,events:[]};
+}
+function parseQuotaBalancing(raw) {
+  const off = { enabled: false, reserveFloorPct: null, strategy: null, heavyOwner: null, note: null };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return off;
+  const enabled = raw.enabled === true;
+  const floor = typeof raw.reserveFloorPct === 'number' && Number.isFinite(raw.reserveFloorPct)
+    && raw.reserveFloorPct >= 0 && raw.reserveFloorPct <= 95 ? raw.reserveFloorPct : null;
+  const strategy = typeof raw.strategy === 'string' && raw.strategy.trim() ? raw.strategy.trim().slice(0, 120) : null;
+  const heavyOwner = typeof raw.heavyOwner === 'string' && endpoint.test(raw.heavyOwner) ? raw.heavyOwner : null;
+  const note = typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 240) : null;
+  return enabled ? { enabled: true, reserveFloorPct: floor, strategy, heavyOwner, note } : off;
+}
+// A preference is scoped to one native endpoint. An unbound slot never becomes a lane.
+function profiles(raw, owners) {
+  if (raw.sessionProfiles === undefined) return [];
+  const entries = raw.sessionProfiles;
+  const label = s => typeof s === 'string' && s.trim() === s && s.length > 0 && s.length <= 100 && !/[\u0000-\u001f]/.test(s);
+  required(Array.isArray(entries) && entries.length <= 128);
+  const seen = new Set();
+  return entries.map(p => {
+    const tiers = ['light', 'standard', 'hard'];
+    required(p && label(p.model) && p.levels && Object.keys(p.levels).length === tiers.length &&
+      tiers.every(k => label(p.levels[k])));
+    const {owner, model, levels} = p;
+    if (owner === undefined) {
+      required(label(p.name) && ['planned','on_demand'].includes(p.mode) && !seen.has(p.name));
+      seen.add(p.name);
+      return {name:p.name, mode:p.mode, model, levels};
+    }
+    required(owners.has(owner) && !seen.has(owner));
+    seen.add(owner);
+    const aliases = p.aliases ?? [];
+    required(Array.isArray(aliases) && aliases.length <= 12 && aliases.every(label));
+    const obs = raw.sessionReadbacks?.[owner];
+    const observed = obs && label(obs.model) && label(obs.effort) && label(obs.at) &&
+      Number.isFinite(Date.parse(obs.at)) && Date.parse(obs.at) <= Date.now()
+      ? {model:obs.model, effort:obs.effort, at:obs.at} : null;
+    const check = !observed ? 'unverified' :
+      observed.model === model && Object.values(levels).includes(observed.effort) ? 'in_range' : 'mismatch';
+    return {owner, model, levels, aliases, observed, check};
+  });
+}
+
+export function readProgram(root) {
+  const data=optional(()=>bytes(root,'.byte-os/program.json',65536));
+  if (!data) return null;
+  const raw=JSON.parse(data);
+  const {version,status,objective,lead,policy,lanes}=raw;
+  required(version===1&&['active','paused','complete'].includes(status)&&endpoint.test(lead)
+    &&typeof objective==='string'&&objective.trim()&&objective.length<=600
+    &&Array.isArray(lanes)&&lanes.length>0&&lanes.length<=64);
+  validPath(policy);
+  for(const l of lanes) {
+    validPath(l.dir);
+    required(key.test(l.id)&&typeof l.id==='string'&&endpoint.test(l.owner)&&l.owner!==lead
+      &&typeof l.title==='string'&&l.title.trim()&&l.title.length<=180&&typeof l.handoff==='string'
+      &&/^[a-f0-9]{64}$/.test(l.requestSha256) && !l.dir.split('/').some(s=>s.startsWith('.')));
+  }
+  for (const k of ['id','handoff','dir'])required(new Set(lanes.map(l=>l[k])).size===lanes.length);
+  const rows=lanes.map(l=>scanLane(root,lead,l));
+  const pausedLanes=Array.isArray(raw.pausedLanes)
+    ? raw.pausedLanes.filter(l=>l&&typeof l==='object'&&typeof l.id==='string'&&endpoint.test(l.owner||''))
+        .map(l=>scanPausedLane(root,l))
+    : [];
+  const unhandled=rows.flatMap(l=>l.events.filter(e=>e.state!=='handled').map(e=>({...e,lane:l.id})));
+  const invalid=rows.filter(l=>l.claim==='invalid').map(l=>l.id);
+  const paused=optional(()=>lstatSync(join(folder(root,'.byte-os/coordination'),'paused.flag')));
+  const meta={
+    leadTitle:typeof raw.leadTitle==='string'&&raw.leadTitle.trim()?raw.leadTitle.trim():null,
+    collaborationMode:typeof raw.collaborationMode==='string'&&raw.collaborationMode.trim()?raw.collaborationMode.trim():null,
+    writingMode:typeof raw.writingMode==='string'&&raw.writingMode.trim()?raw.writingMode.trim():null,
+    computePolicy:typeof raw.computePolicy==='string'&&raw.computePolicy.trim()?raw.computePolicy.trim():null,
+    quotaBalancing:parseQuotaBalancing(raw.quotaBalancing),
+    sessionProfiles:profiles(raw,new Set([lead,...rows.map(l=>l.owner),...pausedLanes.map(l=>l.owner)])),
+  };
+  return {version,revision:sha(data),status:paused?'paused':status,objective,lead,policy,
+    ...meta,lanes:rows,pausedLanes,unhandled,invalid};
+}
+
+// One-shot, level-triggered observation. Subscribe, then rescan before sleeping.
+// A return is independent of its event. Consuming either never clears the other.
+export function waitProgram(root,{signal}={}) {
+  return new Promise((resolve,reject)=>{
+    const active=new Map();
+    let revision,done=false;
+    const finish=(err,p)=>{
+      if(done)return;
+      done=true;
+      for(const w of active.values())w.close();
+      signal?.removeEventListener('abort',abort);
+      if(err)reject(err);else resolve(p);
+    };
+    const abort=()=>finish(signal.reason||Error('aborted'));
+    function poll() {
+      if(done)return;
+      try {
+        for (;;) {
+          const p=readProgram(root);
+          if(!p||p.status!=='active'||p.invalid.length||p.unhandled.length||
+            p.lanes.some(l=>l.claim==='returned')||(revision&&p.revision!==revision))return finish(null,p);
+          revision=p.revision;
+          const dirs=['.byte-os','.byte-os/coordination'];
+          for(const l of p.lanes)dirs.push('.byte-os/handoffs/'+l.handoff,l.dir,l.dir+'/events',l.dir+'/receipts');
+          let added=false;
+          for(const s of dirs) {
+            let at=s,dir;
+            while(!(dir=optional(()=>folder(root,at)))) at=dirname(at);
+            // A fresh checkout can lack empty lane directories. Watch their parent.
+
+            if(active.has(dir))continue;
+            const w=watch(dir,(_,file)=>{
+              if(done)return;
+              if(file&&file.startsWith('.')&&file!=='.byte-os')return;
+              poll();
+            });
+            active.set(dir,w);w.on('error',finish);added=true;
+          }
+          if(!added)break;
+        }
+      } catch(e){finish(e);}
+    }
+    if(signal?.aborted)return abort();
+    signal?.addEventListener('abort',abort,{once:true});
+    poll();
+    // macOS starts directory notifications on the next event-loop turn.
+    // A same-turn publish can otherwise occur before native subscription.
+    if(!done)setImmediate(poll);
+  });
+}
+
+// The caller has reviewed the event. Refuse changed evidence and competing decisions.
+export function acknowledge(root,{session,lane,id,hash,decision}) {
+  const p=readProgram(root),l=p?.lanes.find(a=>a.id===lane);
+  const event=l?.events.find(e=>e.id===id);
+  required(p&&session===p.lead&&event?.state==='pending'&&hash===event.sha256
+    &&typeof decision==='string'&&decision.trim()&&Buffer.byteLength(decision)<8192&&!decision.includes('\0'));
+  const dest=folder(root,l.dir+'/receipts',true);
+  required(publish(dest,id+'.md',hash+'\n'+decision.trim()+'\n'));
+  const after=readProgram(root)?.lanes.find(a=>a.id===lane)?.events.find(e=>e.id===id);
+  required(after?.state==='handled'&&after.sha256===hash);
+  return after;
+}
+
+// A preview can resolve only a registered lane and its exact current revision.
+export function readProgress(root,laneId,hash) {
+  const prog=readProgram(root);
+  const lane=prog?.lanes.find(l=>l.id===laneId)||prog?.pausedLanes?.find(l=>l.id===laneId);
+  required(lane?.current && hash===lane.current.sha256);
+  const data=bytes(root,lane.current.path);
+  required(sha(data)===hash);
+  return new TextDecoder('utf-8',{fatal:true}).decode(data);
+}
+
+// A pure preview, without a prompt, transport, change of host settings or new work.
+export function resolveProfile(root, session, difficulty='standard') {
+  const p = readProgram(root);
+  required(endpoint.test(session) && ['light','standard','hard'].includes(difficulty));
+  const profile = p?.sessionProfiles.find(x=>x.owner===session);
+  if (!profile) throw Error('No bound profile for this session');
+  const lane = [...p.lanes,...p.pausedLanes].find(l=>l.owner===session);
+  const claim = session === p.lead ? 'lead' : lane?.mode || lane?.claim;
+  const {model,levels,observed} = profile;
+  const effort = levels[difficulty];
+  const check = !observed ? 'unverified' : observed.model !== model ? 'model_mismatch'
+    : observed.effort === effort ? 'matched' : 'effort_change';
+  const result = {session,status:p.status,claim,difficulty,model,effort,observed,check};
+  if (p.status === 'active' && !p.invalid.length && ['lead','claimed','prepared','on_demand'].includes(claim)
+      && session.startsWith('codex:app:') && ['low','medium','high','xhigh','max'].includes(effort)) {
+    result.codexOptions = {threadId:session.slice('codex:app:'.length),model,thinking:effort};
+  }
+  return result;
+}
+
+export function programHints(root,session) {
+  const p=readProgram(root);
+  if(!p)return;
+  const own=p.lanes.filter(l=>l.owner===session||p.lead===session);
+  const profile=p.sessionProfiles.find(x=>x.owner===session);
+  if(!own.length && !profile)return;
+  if(!own.length)return {status:p.status,policy:p.policy,profile,lanes:[]};
+  return {status:p.status,policy:p.policy,objective:p.objective,lead:p.lead,
+    profile,
+    quotaBalancing:p.quotaBalancing,
+    lanes:own.map(({id,claim,dir,current,handoff,events})=>({id,claim,dir,handoff,current,
+      pending:events.filter(e=>e.state!=='handled').map(e=>({path:e.path,state:e.state}))}))};
+}
+if(import.meta.main){
+  const {values:v,positionals:[action='status']}=parseArgs({allowPositionals:true,options:
+    Object.fromEntries(['lane','id','hash','decision','session','difficulty'].map(k=>[k,{type:'string'}]))});
+  try {
+    const root=process.cwd();
+    required(['status','wait','ack','profile'].includes(action));
+    if(action==='ack'&&process.env.CODEX_THREAD_ID)required(v.session==='codex:app:'+process.env.CODEX_THREAD_ID||
+      v.session==='codex:cli:'+process.env.CODEX_THREAD_ID);
+    const result=action==='profile'?resolveProfile(root,v.session,v.difficulty):
+      action==='wait'?await waitProgram(root):action==='ack'?acknowledge(root,v):readProgram(root);
+    console.log(JSON.stringify(result));
+    if(result?.invalid?.length||result?.unhandled?.some(e=>e.state==='conflict'))process.exitCode=2;
+  }catch(e){console.error(e.message);process.exitCode=1;}
+}

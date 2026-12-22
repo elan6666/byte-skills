@@ -224,7 +224,7 @@ def validate(template):
 
 def session(value):
     harness, separator, native = value.partition(":")
-    require(separator and harness in ("codex", "claude", "dsh", "zcode", "pi", "hermes", "kimi", "opencode") and native,
+    require(separator and harness in ("antigravity", "codex", "claude", "dsh", "zcode", "pi", "hermes", "kimi", "opencode") and native,
             "session must use a supported harness and exact native-id")
     return value
 

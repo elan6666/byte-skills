@@ -76,13 +76,14 @@ def update_run(project, entry, **changes):
 
 
 PROBE = r"""
-import hashlib,json,os,re,subprocess,sys
+import hashlib,json,os,re,subprocess,sys,time
 from pathlib import Path
 p=json.loads(sys.argv[1])
 def file(name):
     return Path(p[name]) if p.get(name) else None
-result=file("done_file")
-if result and result.is_file():
+def check_done(result):
+    if not (result and result.is_file()):
+        return False
     try:
         with result.open("rb") as stream:
             content=stream.read(1048577)
@@ -96,9 +97,16 @@ if result and result.is_file():
         print(json.dumps({"state":"done_file","path":str(result),"receipt_sha256":hashlib.sha256(content).hexdigest()}))
     except (OSError,ValueError) as error:
         print(json.dumps({"state":"invalid_receipt","detail":str(error)}))
+    return True
+result=file("done_file")
+if check_done(result):
     sys.exit(0)
 pid=p["pid"]
 if pid and subprocess.run(["ps","-p",str(pid)],capture_output=True).returncode!=0:
+    if result:
+        time.sleep(0.5)
+        if check_done(result):
+            sys.exit(0)
     print(json.dumps({"state":"missing_receipt" if result else "exited","pid":pid}))
     sys.exit(0)
 if pid and p.get("start_ticks") is not None:
@@ -138,7 +146,13 @@ def observe(args, expected):
     remote = ["python3", "-c", PROBE, json.dumps(probe_args)]
     command = [sys.executable, *remote[1:]]
     if args.host:
-        command = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
+        command = [
+            "ssh",
+            "-o", "BatchMode=yes",
+            "-o", "ConnectTimeout=10",
+            "-o", "ServerAliveInterval=15",
+            "-o", "ServerAliveCountMax=3",
+        ]
         if args.ssh_key:
             command.extend(["-i", str(Path(args.ssh_key).expanduser()), "-o", "IdentitiesOnly=yes"])
         command.extend(["--", args.host, shlex.join(remote)])

@@ -3,9 +3,9 @@ name: byte-review
 description: "Review a Byte project, plan, or deliverable for material issues and readiness."
 ---
 
-For actionable work, run [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry)
-once per turn. Use the current project and exact native session. If this skill
-was selected by Byte Do after activation, reuse its registration.
+Only for actionable work in an enabled Workbench, reuse or establish
+[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
+Skip registration for read-only requests.
 
 # Byte Review
 
@@ -47,9 +47,9 @@ Write a review artifact only when it will be tracked or used for later iteration
 Do not require a verdict schema, a fixed number of findings, or a Byte OS state
 transition.
 
-When review evidence confirms a reusable mistake, false completion claim, or
-requirement misunderstanding, update the matching `.byte-os/LESSONS.md` entry
-with evidence and a prevention rule, not blame.
+For authorized project learning, record a confirmed reusable mistake in
+`.byte-os/LESSONS.md` with the evidence and a prevention rule. Keep
+read-only reviews free of writes.
 
 
 For assigned roles and handoffs, follow the [shared collaboration contract](../byte-plan/references/agent-collaboration.md).

@@ -1,4 +1,4 @@
 interface:
   display_name: "Byte Auto"
-  short_description: "Adaptively execute, verify, and learn from mistakes."
-  default_prompt: "Use $byte-auto to complete this outcome end to end, applying prior lessons and recording confirmed reusable mistakes."
+  short_description: "Recover Byte tasks across jobs and handoffs."
+  default_prompt: "Use $byte-auto to resume the existing outcome from verified evidence and preserve ownership and scope."

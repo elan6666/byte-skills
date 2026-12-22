@@ -1,46 +1,14 @@
-# Zero-Token Loop & Self-Iterative Workflow Guide
+# Observe external jobs and handoffs
 
-Replaces periodic LLM heartbeat polling (which burns context tokens even when nothing changed) with local Python watchers (`scripts/zero_token_loop.py`) that consume **0 LLM tokens while waiting** and wake agent sessions **only on actionable events**.
+Prefer a native attached wait when it covers the run. Use `wait-run` for
+structured receipts, detached processes or progress checks without model
+polling. A watcher consumes no model tokens while observing. A model invoked
+to handle an alert still consumes tokens. Verify the host's return path
+before ending a turn. Process exit alone cannot establish chat resumption.
 
-## Core Architecture
-
-1. **Event + Anti-Stall Local Daemon (`init` + `tick`)**
-   - Uses macOS `launchd` with both `WatchPaths` (instant wakeup when a sealed manifest lands) and `StartInterval` (e.g., 180s local check to prevent joint-idle deadlocks when a turn produces analysis without a new manifest).
-   - **Stops automatically** when `overall_outcome.status != "active"` or `.byte-os/coordination/paused.flag` exists.
-   - **Priority order on each tick**:
-     1. New unverified manifests (`*-steer-input.json` not yet in `*-mentor-verified.json`) -> wake `lead` immediately if `milestone: true`/`urgent: true` or `>= min_batch_interval_minutes` (default 20 min) since last wake (anti-fragmentation coalescing gate).
-     2. Registered long runs in `.byte-os/active-runs.json` reaching exit, `done_file`, or log error pattern -> wake `lead`.
-     3. Joint idle recovery: if no registered run is active and `lead` + Codex `workers` are all idle >= `idle_threshold_minutes` (default 8 min), wake `lead` once per cooldown window (default 15 min).
-
-2. **Zero-Token Long-Run / Training Supervision (`wait-run`)**
-   - Instead of dedicating a separate supervisor chat on a 15-minute LLM cron, run `wait-run` as a non-daemon background command inside the initiating session (e.g., Antigravity) and end the turn:
-     ```bash
-     python3 -B ~/.agents/skills/byte-workflow/scripts/zero_token_loop.py wait-run \
-       --host user@server --pid 12345 --log-file /path/to/train.log --done-file /path/to/DONE
-     ```
-   - Consumes **0 LLM tokens** while waiting; exits on process completion, `done_file`, or error regex match, triggering Reactive Wakeup.
-
-3. **Self-Loop for Clients Without an External Bridge Adapter (`wait-signal`)**
-   - When a worker client (e.g., Antigravity) cannot be woken externally by `byte-bridge say`, have it run `wait-signal` as a non-daemon background command before ending its turn:
-     ```bash
-     python3 -B ~/.agents/skills/byte-workflow/scripts/zero_token_loop.py wait-signal \
-       --project /path/to/project --watch-dir .byte-os/round-04
-     ```
-   - Exits immediately when the lead or another worker updates `.byte-os/coordination/worker-wake.json`, `.byte-os/coordination/ag-wake.json`, or matching verification/review artifacts.
-
-4. **Swarm-Inspired Shared Board & Exact Stall Attribution (`post` + `board`)**
-   - Inspired by `swarm_monitor`, agents can post `#seq`-indexed updates to `.byte-os/coordination/board.jsonl` (`post --from lead --to codex-methods --kind brief --text "..."`) and read with cursor tracking (`board --reader lead`).
-   - On joint idle, `tick` diagnoses **who** actually stalled the chain:
-     - Unread post from a worker -> wakes `lead` citing `#seq`.
-     - Unanswered `@mention` to a worker -> wakes that exact worker directly (skipping unnecessary lead roundtrips); escalates to `lead` only if the worker fails to respond across retries.
-     - **Anti-spam & Dormancy**: stops alerting after `max_stall_alerts` (default 3) on the same stop signature, and enters `dormant` after `dormant_after_noop_ticks` (default 5) until new board activity arrives.
-
-5. **Sandboxed Worker Remote Job Launcher & Permission-Blocker Rule**
-   - A worker blocked by sandbox/interactive permissions (e.g. `permission check failed for unsandboxed ssh`) is a **first-class workflow stall**.
-   - Instead of waiting for manual UI approval, have the worker write a declarative job request under `.byte-os/server-job-requests/<job_id>.json` (strictly validated local `upload_files` + remote `/data/...` paths), let the host `launchd` watcher upload/launch via `nohup` and register `.byte-os/active-runs.json`, and wake the worker automatically via `ag-wake.json` / `worker-wake.json` on completion.
-
-6. **Built-in Periodic Self-Reflection & Workflow Iteration**
-   - Every `retrospective_every_n_wakes` cycles (default 3) or upon any `idle_recovery` wakeup, `tick` appends a reflection prompt instructing the lead and workers to audit recent friction/stalls, record root causes in `.byte-os/coordination/workflow-retrospective.md`, and directly apply reversible improvements to project workflow scripts and guidance.
+Keep the existing owner, run identity and permissions. Use the approved
+project route for remote work. Monitoring grants no authority to launch
+jobs, change permissions, install services or contact other chats.
 
 ## Register and watch a real run
 
@@ -77,15 +45,35 @@ turn ends. A directly attached wait owns its event return. The background
 tick leaves that return to the waiter. For cross-chat delivery, follow
 Byte Bridge's verified handoff workflow.
 
-## Quick Setup for Any Project
+## Other observation routes
+
+- `wait-signal` waits for configured files. Use it when the recipient can
+  stay attached. For authorized cross-chat delivery, preserve the project's
+  verified route. See [Bridge](../../byte-bridge/SKILL.md).
+- `post` and `board` share numbered messages and reader cursors for teams
+  already using this board. Inspect the relevant subcommand's `--help`.
+- `tick` checks unverified manifests, registered jobs and team inactivity.
+  It skips paused outcomes and jobs owned by `wait-run` for alert delivery.
+  Activity timestamps are hints. Verify the actual task before resuming.
+  A dry run suppresses delivery but may inspect configured remote jobs.
+
+## Optional scheduled observation
+
+Only for explicitly requested scheduled monitoring and authorized delivery
+to a verified session, choose a single driver. Check for an existing config
+first. `init` writes `.byte-os/loop-config.json` and replaces any prior config.
+For a new project using the manifest convention below, for example
 
 ```bash
 python3 -B ~/.agents/skills/byte-workflow/scripts/zero_token_loop.py init \
-  --project "$PWD" \
-  --lead "codex:<LEAD_THREAD_UUID>" \
-  --workers "codex:<WORKER_THREAD_UUID>" \
-  --interval 180 \
-  --idle-minutes 8 \
-  --retro-every 3 \
-  --install-launchd
+  --project "$PWD" --lead "codex:EXACT_THREAD_ID" --watch-dir .byte-os/returns
+python3 -B ~/.agents/skills/byte-workflow/scripts/zero_token_loop.py tick \
+  --project "$PWD" --dry-run
 ```
+
+The default patterns are `*-steer-input.json` and `*-mentor-verified.json`.
+`--retro-every N` enables an optional review suggestion every N successful
+manifest notifications. Zero disables it. Existing positive settings remain
+in effect. The optional `init --install-launchd` installs a macOS LaunchAgent
+and requires authorization for that persistent change. Verify its actual
+target, stop condition and delivery before relying on unattended operation.

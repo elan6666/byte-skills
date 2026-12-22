@@ -1,196 +1,64 @@
 ---
 name: byte-do
-description: Use as the default entry for projects configured to use Byte, or when asked to choose and execute a Byte workflow.
+description: Use when the project or user selects Byte as its entry point. Keep ordinary work in the current harness.
 ---
-
-## Check native capabilities at entry
-
-After reading project guidance, check the current conversation's tool inventory
-for the requested operations. Prefer available, authorized native features and
-use Byte for gaps, evidence, and coordination. See the
-[native capability check](references/native-capabilities.md).
-
-## Activate the project at entry
-
-After reading project guidance, use the bundled activation for actionable
-work in a project that has opted into the Byte Workbench. Run it from the task's actual checkout or
-worktree so the registered project root can be resolved correctly.
-
-```bash
-node "$HOME/.agents/skills/byte-do/scripts/activate.mjs"
-```
-
-Use the installed path for this client. Add `--project` only for a verified
-Workbench root of the same repository. The helper uses the native Codex
-thread ID. For another harness, supply its exact observed
-`--session harness:native-id`. If an active workboard task already records
-the verified participants, pass its `--task-id` to register those sessions
-alongside the current one. Repeat activation safely when a real participant
-joins. Existing project registration and task roles are the opt-in boundary
-for automatic display. For an explicitly read-only task, read evidence
-without changing display state.
-
-Apply the useful capability as soon as the task qualifies. Persist actionable
-steps in an enabled workboard. On a verified long run, use the
-native wait or event route when it covers the job. Use Byte's
-[registration and watcher](../byte-workflow/references/zero-token-loop.md#register-and-watch-a-real-run)
-for structured run evidence and monitoring gaps. Reuse the current owner on
-completion, stall, or failure, independently verify the evidence, then execute
-the next authorized step. Keep paused workflows paused.
-
 
 # Byte Do
 
 ## Maintain project guidance
 
-Apply the repository's native guidance and any explicitly assigned role. Read
-only the instructions relevant to this task. Put lasting project conventions
-in the existing `AGENTS.md` or role document when the user asks for a durable
-change or it is necessary for the deliverable. A routine skill invocation
-does not install Byte as a project rule.
+Follow the user's current goal, project constraints and ownership. Choose
+the approach and checks. Revisit the approach when evidence changes. Examples,
+past solutions and optional process steps leave room for other methods.
+Use native tools. Load only what the task needs. Byte grants no new authority
+to change defaults, delegate, launch, schedule, publish or resume paused work.
 
-## Operating Principles
+## Activate the project at entry
 
-- Follow explicit user intent, scope, and stopping instructions first.
-- Infer low-risk details and ask only when a missing decision would materially change the result.
-- Choose the smallest useful amount of research, planning, documentation, and verification.
-- Treat tests, live behavior, current sources, and user-provided evidence as stronger than status files or prior summaries.
-- Preserve user work and make consequential or irreversible actions explicit.
-- State assumptions and remaining limits honestly.
-- Learn from confirmed mistakes and corrected requirement misunderstandings.
-- Prefer authorized native subagents, `swarm`, or `run_workflow` whenever parallel or isolated work helps; reserve `byte-bridge` for cross-app/cross-chat coordination.
+Only for actionable work in an opted-in Workbench project, register the
+current session from the actual checkout on first use or participant change.
+Reuse verified registration. Skip read-only requests.
 
-## Core Loop Principles (Freedom with Discipline)
-
-You have full freedom to choose your reasoning path, tools, architecture, and experiments. Only keep these 4 non-negotiables:
-
-1. **Native harness first**: Check your current tool inventory ([native capability check](references/native-capabilities.md)) and prefer available, authorized native features (subagents, `swarm`, `run_workflow`, background command wakeup, native Goal/schedule) before adding Byte scripts.
-2. **Finish what you start**: Within the current turn and authorized scope, keep iterating until the requested goal is verified — never pause mid-task to ask *"Should I continue?"* or treat a plan/report as completion. (Only durable cross-session Goals or recurring schedules require explicit user request.)
-3. **Zero-token waiting**: Never burn LLM tokens polling a running job. Use native background wakeup or `zero_token_loop.py` (`wait-run` / `wait-signal` / `tick`).
-4. **Self-evolve on friction**: If you hit a stall, permission limit, or tool gap, adapt to another authorized route or fix the workflow directly instead of stalling, and record a concise lesson in `.byte-os/LESSONS.md` when it prevents recurrence.
-
-## Research assignments
-
-Give an assigned researcher the shared objective, relevant facts and existing authority.
-The researcher chooses the question and method, follows evidence within one batch,
-and reports when findings change a judgment or resource decision. Coordinate a
-dependency when it arises. Reuse the original record for routine progress.
-
-For work across chats, keep details and evidence in shared project documents. Send a short result or request with the task identity and document reference.
-
-## Capability Choice
-
-Honor an explicit `$byte-*` selection. Otherwise use only the capabilities that
-materially help the requested result: discussion, ideation, research, planning,
-implementation, review, autonomous completion, status inspection, or parking a
-future item.
-
-Act directly when ordinary reasoning is enough. Do not load another Byte skill
-merely because it exists, announce an internal route by default, or force named
-stages. Combine capabilities naturally when the outcome genuinely needs them.
-
-Use [Byte Team](../byte-team/SKILL.md) for a lead and several durable role
-chats, including work that shares people or outputs across workflow runs.
-Route a one-off cross-chat handoff through Bridge. For a request to inspect
-progress, use [Byte Status](../byte-status/SKILL.md).
-
-For cross-chat collaboration, first check the project's routing and the current
-harness's verified native delivery. Use [$byte-bridge](../byte-bridge/SKILL.md)
-when the project or user specifies it, an existing Bridge task owns the handoff,
-or compatible native delivery is unavailable. Keep Bridge connection, permission
-repair and return on its own verified route. A one-time worker permission grant
-stays local to that task.
-
-For a reusable local workflow with custom steps, loops, acceptance and role
-bindings, use [$byte-workflow](../byte-workflow/SKILL.md). Its pinned definition
-and engine-managed state take precedence over ad hoc phase descriptions.
-When the user explicitly requests persistent goal pursuit, enter the
-[goal loop](../byte-workflow/references/format.md#goal-loop). Prefer the current
-harness's native Goal. The Byte workflow supplies a single-session evidence
-loop when native Goals are unavailable. Execute the next eligible action while
-acceptance is unmet, including after each progress report or handback.
-
-Use native chat and worktree views for Codex activity. Open the bundled
-[Byte Workbench](https://github.com/elan6666/byte-skills/tree/main/apps/byte-workbench) when the user needs the
-opted-in project board, cross-harness handoffs, or external job evidence.
-
-## State
-
-`.byte-os/` is optional. Use it only when persistent state will help a long-running
-or resumable project. Prefer a small `STATE.md` containing the goal, current facts,
-decisions, verification, blockers, and next action. Reuse existing Byte OS files
-without requiring missing legacy artifacts to be created.
-
-Interpret older Byte OS artifacts as ordinary project evidence. Live repository
-and runtime evidence remains authoritative.
-
-For previous Codex tasks, prefer available native history tools. Use
-[project recall](../byte-status/references/project-recall.md) for decisions
-and evidence saved in Byte state. Read only relevant records and verify
-mutable claims against their current source.
-
-## Lessons Notebook
-
-For a project with `.byte-os/workboard.json`, automatically maintain its concise
-[task plan and progress](../byte-plan/references/workboard.md) when an actionable
-task is discussed, designed or executed. Reuse the task ID, record solution,
-steps and acceptance, and update evidence-backed step states after work. Register the current session and verified task participants through entry activation. Tracking is not authorization
-to execute a discussion-only proposal or delegate across chats.
-
-Before related work, read active entries in `.byte-os/LESSONS.md` when it exists
-and apply relevant prevention rules.
-
-After the user corrects a requirement misunderstanding, or direct evidence
-confirms a meaningful mistake, create or update `.byte-os/LESSONS.md`. Record a
-lesson only when it is likely to prevent future error. Do not record routine
-exploration failures, trivial slips, vague self-criticism, duplicates, secrets,
-or sensitive user data.
-
-Use a concise entry:
-
-```markdown
-## <date> — <lesson title>
-- Context:
-- Mistake or misunderstanding:
-- Correct understanding and evidence:
-- Prevention rule:
-- Status: active
+```bash
+node "$HOME/.agents/skills/byte-do/scripts/activate.mjs"
 ```
 
-If the same mistake recurs, update the existing entry with recurrence evidence
-instead of creating another. Mark a lesson `superseded` when later evidence
-invalidates it. This notebook is the one Byte OS artifact that may be created on
-demand even when no other persistent state is needed, unless the user asks for
-discussion only or no file changes.
+Use the installed path. Outside Codex pass the observed `--session harness:native-id`.
+Use `--task-id` only for verified participants and `--project` only for the
+same repository. Update the [existing board](../byte-plan/references/workboard.md)
+at milestones or when ownership or scope changes. Display state grants no execution authority.
 
-Use the [continuous improvement loop](../byte-evolve/SKILL.md) to turn
-verified, reusable lessons into improvements to the responsible role,
-project guidance, or skill. Prefer the existing records and the smallest
-authorized source change.
+## Same-chat delegation
 
-## Response
+Follow host rules for delegation. Keep acceptance with the main chat and
+verify returned work. Use [Bridge](../byte-bridge/SKILL.md) for an existing Bridge task or
+authorized cross-chat delivery requiring it. Preserve the route, owner and
+task ID. Confirm actual intake and continuation separately from delivery.
 
-Lead with the result. Mention routing, artifacts, or next commands only when they
-help the user understand or continue the work. Do not emit a fixed status template.
-For material implementation, review, runtime, experiment, or handoff claims,
-apply the shared [evidence contract](references/evidence-contract.md).
+## Across sessions or harnesses
 
-## Outcome continuity & long-running work
+Prefer a short direct request for trivial work. For resumable or evidence-heavy
+work on a shared checkout, use a [document handoff](references/document-handoff.md).
+Send one pinned reference through the authorized route. Pass `--surface app` or
+`--surface cli` to activation when known for pending references. On conflict or
+interruption, inspect the original handoff before retrying. Keep independent
+work in separate outputs and verify results against the objective.
 
-For supervised, scheduled, or long-term outcomes, follow the [continuation guide](references/long-running-work.md) and preserve existing ownership, acceptance criteria, and authorized wake routes. Handle short follow-ups or status questions without dropping an active outcome, then resume the next ready authorized step in the same turn. Use [Byte Bridge](../byte-bridge/SKILL.md) when selected for cross-chat delivery. Durable Goals and recurring schedules require explicit user request.
+When a project opts into [continuous collaboration](references/program.md),
+resume from the project objective, original claims and unresolved events.
+If configured, keep the chat model fixed and select effort by difficulty.
+Use the native host for authorized turns and check its readback when available.
+A handoff review closes one delivery. Check the project stop conditions
+before ending an ongoing assignment. Avoid redispatching live work.
 
+## When state matters
 
-## Durable agent roles and collaboration
-
-When the project uses agent working documents, follow the shared
-[agent collaboration contract](../byte-plan/references/agent-collaboration.md).
-On joining, resuming or receiving a task, read your explicitly assigned current
-role document and task contract. Main may create/customize these documents;
-users can edit them directly. Keep task IDs across dispatch and recovery, return
-actual evidence for main review, and continue the next authorized action after
-acceptance. Use existing workboard/Bridge/workflow state; do not require agent
-files for ordinary work or claim universal app hooks or native permissions.
-
-## Source And Updates
-
-Canonical repository: [elan6666/byte-skills](https://github.com/elan6666/byte-skills). Use its current `main` branch when checking for or installing updates.
+- Maintain the shared [project TodoList](references/todo.md) (`.byte-os/todos.json` + `.byte-os/TODO.md`) via `node "$HOME/.agents/skills/byte-do/scripts/todo.mjs"` when tracking cross-chat or cross-harness work; export to native `update_steps` (Antigravity) or `update_plan` (Codex) to keep host UI checklists aligned, and read native checklists with `todo.mjs native` / Byte Workbench.
+- Preserve [pinned workflows](../byte-workflow/SKILL.md) and their revision checks.
+- For a detached run or handback needing recovery, use [Byte Auto](../byte-auto/SKILL.md).
+  Prefer an attached wait for ordinary commands. Avoid model polling.
+- Respect the user's selected execution mode. Let the active host drive
+  iteration, including Persistent. Never add a second loop. Consult [host details](references/native-capabilities.md)
+  only for an actual capability gap.
+- For assigned roles follow the [assignment](../byte-plan/references/agent-collaboration.md).
+  Use [Byte Evolve](../byte-evolve/SKILL.md) for authorized durable improvements.

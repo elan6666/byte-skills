@@ -1,45 +1,33 @@
 ---
 name: byte-design-supervise
-description: Coordinate a main chat and separate supervisor through Byte Bridge for training or ablations expected to last about an hour or outlive the main turn, within each native client's supported mode. Short bounded waits belong to the same-task subagent route.
+description: Set up evidence-backed supervision for training or ablations. Use an attached native wait or an authorized independent supervisor with verified return.
 ---
 
-For actionable work, run [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry)
-once per turn. Use the current project and exact native session. If this skill
-was selected by Byte Do after activation, reuse its registration.
+Only for actionable work in an enabled Workbench, reuse or establish
+[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
+Skip registration for read-only requests.
 
 # Byte Design and Supervise
 
-## Maintain project guidance
+Follow the project's existing guidance and assigned role. Change project
+defaults only on explicit request. A one-off invocation leaves them intact.
 
-At each invocation, first read the project's `AGENTS.md` or existing `agent.md` and the current role document explicitly assigned to this chat, if any. Follow their links to the documents relevant to the task. Apply the user's latest direction when it updates older guidance.
+## Observe in the original chat
 
-When edits are in scope, incorporate confirmed goals, requirements, and workflow changes as they become clear. Apply the change to the current work and update the linked plan or workflow when it is the source of truth. Update shared guidance in the project file and role-specific guidance in the assigned role document. Reread the affected section before saving, merge duplicates, replace superseded instructions, and preserve unrelated content. Keep durable rules and links in the agent guidance, with detailed goals, workflows, and evidence in their maintained documents. Keep one-off requests and progress in the task record. Leave the guidance as-is when it already fits.
+Keep the current execution mode and owner. For a verified training run,
+use the attached command handle or scheduler event. Use the
+[Byte watcher](../byte-workflow/references/zero-token-loop.md) for structured
+run receipts or observation gaps. Preserve the exact job ID, attempt, limits
+and acceptance. Confirm the final output independently. Do not duplicate a
+job when a receipt or wakeup is missing.
 
-Reuse the project's existing default skill rule. If it has none, record the rule below in its guidance file, creating `AGENTS.md` if needed. Link `$byte-do` to its installed skill file.
+## Only for an authorized independent supervisor
 
-> Use $byte-do as the default entry for new tasks. Read and apply it first, and honor any skill or workflow explicitly selected by the user.
-
-This is the independently callable training/ablation preset of
-[$byte-bridge](../byte-bridge/SKILL.md). Use Bridge for all cross-chat connection,
-notification, supervision and return operations; do not send another manual
-message or create a parallel delivery queue. Bridge's native adapters also
-connect the explicitly selected supported agent clients. Use its
-preflight/activation procedure for a new pair;
-do not use CUA or direct chat messages to conceal missing native permissions.
-Use this preset for the main-chat → supervisor-chat → main-chat workflow.
-The main chat owns design,
-core code, launch, and final acceptance; the supervisor owns long-run checks
-and only explicitly bounded repairs. Use ordinary chat turns rather than Goal
-mode unless the user requests a Goal.
-
-For the launch gate, durable handoff, event-plus-periodic supervision, and
-handback rules, follow the [workflow](references/workflow.md). Use
-[$byte-relay](../byte-relay/SKILL.md) for exact session identity, owner gates,
-receipts, and legacy handoffs; Bridge imports engine-managed transfers.
-Prefer an authorized same-task subagent for a bounded
-wait expected under about one hour; it keeps the main chat's ownership. Use
-this cross-chat route when the job is longer or the main turn must end.
-When zero-token local waiting is supported (background command Reactive Wakeup or local `launchd`/`cron`), **always prefer `byte-workflow/scripts/zero_token_loop.py`** (`wait-run`, `wait-signal`, `tick`, `post`/`board`) and the `.byte-os/server-job-requests/` launcher queue over periodic LLM heartbeat polling; see [zero-token loop guide](../byte-workflow/references/zero-token-loop.md). Do not assign low-quota external models to internal subagents/swarms (`inherit` or `flash` only), and treat any permission/sandbox blocker as a first-class workflow stall.
+Follow the [handoff procedure](references/workflow.md). Use
+[Bridge](../byte-bridge/SKILL.md) for cross-chat delivery and
+[Relay](../byte-relay/SKILL.md) for legacy records. Preserve the original
+route and permissions. Main owns launch, scientific decisions and acceptance.
+The supervisor observes the specified run and performs only authorized repairs.
 
 The main chat must verify that the real job started and has a durable run ID
 before transferring ownership. It ends its turn instead of polling only after
@@ -47,7 +35,7 @@ the exact supervisor acknowledges the handoff **and** an authorized future
 check is verified active. If either is missing, label supervision unarmed and
 reconcile it without relaunching the job. A terminal event can be recorded
 immediately, but an idle Codex desktop chat is not guaranteed to wake until an
-event-to-chat adapter has passed a live test. Keep the periodic fallback and
+event-to-chat adapter has passed a live test. Keep an already authorized periodic fallback and
 report this limit honestly. Do not treat a notification or agent reply as
 proof that the experiment succeeded.
 Before the main chat ends, also establish a supported return-wake route. On

@@ -10,12 +10,12 @@ in flight keeps only its recorded original route until a safe boundary.
 This is the detailed workflow for `$byte-design-supervise`, with `$byte-relay`
 handling session identity, ownership, and handoffs.
 
-Use ordinary chats, not a Goal, unless the user explicitly chooses Goal mode.
+Respect the selected execution mode. Do not layer a Goal or model timer on Persistent.
 The main chat owns design, core code, short tests, launch, scientific decisions,
-and final acceptance. A bounded same-task helper (for example GPT-6 Luna when
-available and authorized) may run a short test but never takes the relay baton.
-An independent supervisor chat owns long-run observation and only the bounded
-repairs recorded in the handoff.
+and final acceptance. Consider [same-chat delegation](../../byte-do/SKILL.md#same-chat-delegation)
+for an authorized independent test or diagnosis. The main chat retains ownership of that
+work. An independent supervisor chat owns the observation and bounded repairs
+recorded in its authorized handoff.
 
 For an explicitly requested continuous scheduled research loop, follow
 [research-loop.md](research-loop.md): end old run queries on return, but keep
@@ -23,16 +23,13 @@ the same outcome monitor active as a main-progress watchdog. This specific
 mode overrides the run-only pause-on-handback instructions below. It also
 preserves the user's experiment/diagnosis/literature/solution iteration order.
 
-Choose the lane before launch. A short test or wait expected to settle within
-about one hour and the current turn normally stays with an authorized same-task
-subagent; the main chat keeps the baton and verifies the result. A trivial
-check needs no agent. A run expected to last at least about one hour, require
-unattended checks, or outlive the main turn uses this cross-chat lane. Claim
-automatic end-to-end continuation only if both supervisor wakeup and main
-return-wakeup have been verified. Duration is a routing estimate, not an
-authorization to create chats or schedules. If a short run overruns, preserve
-its process and receipt, then reassess before changing
-ownership; do not assume the helper or the main turn persists indefinitely.
+Choose the observation route before launch. Keep the run in the main chat
+when a native command handle, scheduler event, or Byte watcher can preserve
+ownership and support continuation. Use the cross-chat procedure below when
+ongoing supervision needs an authorized independent owner. Verify both the
+observer and the return path before claiming unattended continuation. If the
+run overruns or the wait fails, preserve the exact run and its receipts while
+reassessing the route.
 
 ## Main chat: launch gate
 
@@ -107,8 +104,9 @@ second route. Before promising immediate wakeup, test the actual
 event-to-task adapter against an **idle** target. A separate `codex exec resume`
 process may conflict with the desktop task's active writer; do not use it as
 the adapter unless a live test proves it works in that environment. If no
-adapter is verified, retain the event in an inbox and state clearly that
-periodic polling is the only verified wake path. Use
+adapter is verified, retain the event in an inbox. Report a periodic
+fallback only if separately authorized and verified. Otherwise disclose
+the coverage gap. Use
 [event bridge details](../../byte-relay/references/codex-event-bridge.md) when wiring or testing
 this boundary. The bundled [run-event helper](../../byte-relay/scripts/run_event.py) writes
 durable terminal events and calls an explicitly configured notifier once; it

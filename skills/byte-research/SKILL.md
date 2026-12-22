@@ -1,67 +1,33 @@
 ---
 name: byte-research
-description: "Investigate a scientific question or a product decision using relevant evidence."
+description: "Investigate evidence for a Byte project decision or an assigned research question under its evaluation protocol."
 ---
 
-For actionable work, run [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry)
-once per turn. Use the current project and exact native session. If this skill
-was selected by Byte Do after activation, reuse its registration.
+Only for actionable work in an enabled Workbench, reuse or establish
+[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
+Skip registration for read-only requests.
 
 # Byte Research
 
-Research the questions that affect the decision; do not perform a generic market
-survey by default.
+Start with the decision or prediction at stake. Choose the methods, order
+and depth of investigation. Reuse evidence and follow leads across fields.
+When a proxy improves, check whether the intended outcome improves too.
+Reconsider a hypothesis when a simpler explanation fits.
 
-## Scientific research
+For exploration, look for an observation that separates the live explanations.
+Change course, combine ideas or stop an unpromising line as evidence warrants.
+Keep material findings and failures together in the existing project record.
+For confirmation, fix the claim and evaluation before examining held-out results.
+Respect existing exposure history.
 
-Start where the uncertainty is. A failed prediction, an unusual observation, a
-published result or a simple model can each be a useful entry point. Trace why
-a result occurred. When several explanations fit, look for an observation on
-which they diverge. Follow a promising lead across experiments or retire it
-when the evidence warrants. Reuse the same record to explain what changed your
-judgment and what you pursued as a result. Before a confirmatory comparison,
-bind the claim and evaluation under the project's protocol.
+Use current primary sources for changing facts. Distinguish observations,
+inferences and remaining uncertainty. Cite evidence where it supports a claim.
+Use the [evidence reference](references/evidence-contract.md) when verification
+or handoff needs it. Reuse existing outputs instead of duplicating records.
 
-## Approach
-
-Focus on the decision and evidence that could change it. Use current primary or
-authoritative sources when facts may have changed, compare relevant alternatives
-when useful, and distinguish sourced facts from interpretation and uncertainty.
-Translate the evidence into concrete implications or recommendations.
-
-Choose source depth and breadth according to consequence. Prefer official pages,
-documentation, changelogs, pricing, repositories, datasets, and direct user
-evidence over repeated commentary.
-
-Do not force competitor matrices, confidence labels, or specific categories when
-they add little value. Cite current web claims near the claims they support.
-
-Save research only when it will be reused, audited, or handed off. Use the
-project's existing convention or a concise `.byte-os/RESEARCH.md`; do not require
-both research and competitor files.
-When saving or handing off a material conclusion, apply the shared
-[evidence contract](references/evidence-contract.md): retain source, observation
-date, uncertainty, and the decision the evidence affects.
-
-If direct evidence disproves a reusable prior assumption, update
-`.byte-os/LESSONS.md` with the correction, evidence, and future verification rule.
-Do not treat ordinary changes in external facts as mistakes.
-
-When research is a dependency of an authorized implementation or experiment loop,
-turn its findings into a bounded decision and begin the next action. Publishing
-a literature memo does not complete that overall task. Avoid both indefinite
-research without a decision and premature experiments without sufficient evidence.
-
-## Long-running work
-
-For requested scheduled evidence collection or compute, follow
-[adaptive execution](references/long-running-work.md). Update the active research
-questions/jobs as evidence arrives; use a Goal only for authorized substantive
-reasoning or implementation, not routine searches and polling.
-
-
-For assigned roles and handoffs, follow the [shared collaboration contract](../byte-plan/references/agent-collaboration.md).
-
-## Source And Updates
-
-Canonical repository: [elan6666/byte-skills](https://github.com/elan6666/byte-skills). Use its current `main` branch when checking for or installing updates.
+Respect the current scope, data boundaries and compute budget. A research
+question alone grants no authority to launch an experiment. Within an
+authorized project, use the findings to choose the next useful action.
+For assigned roles or supervised work, preserve the
+[handoff](../byte-plan/references/agent-collaboration.md) and
+[return path](references/long-running-work.md).

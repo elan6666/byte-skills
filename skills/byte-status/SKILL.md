@@ -4,7 +4,7 @@ description: "Inspect progress, blockers, and remaining work in a Byte project."
 ---
 
 
-For an actionable follow-up, use [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry).
+Only for an actionable follow-up in an enabled Workbench, reuse or establish [entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
 Keep a discussion-only or read-only request within its requested scope.
 
 
@@ -24,7 +24,7 @@ Inspect the relevant files, version control state, tests, processes, outputs, an
 Byte OS notes in proportion to the question. Treat stale or conflicting status
 documents as evidence to reconcile, not as the source of truth.
 
-Read `.byte-os/LESSONS.md` when present. Report an active lesson only when it is
+Consult `.byte-os/LESSONS.md` only for a relevant known risk. Report an active lesson only when it is
 relevant to current risk, a repeated mistake, or the next action; do not make the
 status report a full notebook dump.
 

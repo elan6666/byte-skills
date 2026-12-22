@@ -8,16 +8,18 @@ or prompt is itself proof that a real client scheduler or model ran.
 
 ## Goal loop
 
-Use this mode if the user explicitly asks to pursue a goal until it is done.
-Keep one owner and one acceptance contract for the outcome. State the
-observable completion conditions and preserve the user's scope and limits.
-At each entry or return, inspect the current state and evidence, choose and
-execute the next authorized action, and verify its result. Keep working while
-a useful authorized action remains. A failed attempt triggers diagnosis and a
-different testable approach. Record what the new evidence changed and preserve
-reusable lessons after verifying the improvement. Measure progress against the
-original acceptance criteria. Progress updates and handbacks continue the loop.
-**Hard Gate**: Never stop to ask permission for the next authorized step, never burn LLM tokens polling a running job when `Reactive Wakeup` or `zero_token_loop.py` (`0` tokens) is available, and always fix workflow/permission friction on the spot so the loop self-evolves.
+Respect the current host and the user's selected mode. Ordinary requests
+to finish work stay in the current turn. In [Persistent mode](https://learn.chatgpt.com/docs/long-running-work?surface=app),
+the host handles iteration and steering. On supported desktop models
+`/goal` also selects this mode. Keep existing workflow evidence and ownership,
+leave iteration to the host, and skip additional Goals, Stop hooks and
+model timers for that phase. Absent Goal tools alone do not
+establish the need for a fallback.
+
+The following alternatives apply only to explicitly requested persistence
+outside Persistent mode. Keep one driver, the original scope and observable
+acceptance. Preserve pause and stop instructions. Prefer command waits or
+events to model polling. Any change of permissions requires its own authority.
 
 ### Use a native Goal when available
 
@@ -35,67 +37,20 @@ project state where applicable and complete the native Goal. A stage result,
 budget limit, or genuine external blocker does not fulfill the objective.
 Use the host's own pause, completion and blocking semantics.
 
-### Use a Byte loop in one chat
+### When native continuation is unavailable
 
-If a native Goal is unavailable, continue an existing pinned workflow or
-outcome under its existing ownership. For a new outcome needing durable
-acceptance, initialize the bundled single-session template:
+Continue the authorized work in the current turn. For an existing pinned
+workflow, read its live owner, revision, acceptance and outstanding run IDs.
+Use its [revision-checked commands](#revision-checked-commands-and-receipts)
+to record verified results and resume the next owned step. Preserve a
+project's installed templates or hooks. Do not assume a particular template
+or hook is bundled. Only initialize a new workflow when the requested
+deliverable needs one and the definition is available.
 
-```bash
-python3 -B <skill>/scripts/workflow.py init \
-  --project <absolute-project-root> --template goal-loop \
-  --objective "<user's outcome>" --authority-ref "<user request reference>" \
-  --main-session "<verified harness:native-id>" \
-  --param "acceptance=<observable acceptance checks>"
-```
-
-Read `status` for the owner, pinned acceptance instructions, iteration and
-revision. Execute work before recording it. Store each result's source-hashed
-`step_result` receipt with `facts.result_checked: true` after checking the
-actual output. Include what the result implies for the next action. Apply
-`advance` with the current revision. Pending acceptance loops back to the work
-step, with the evidence retained and the iteration incremented. Read prior
-result evidence on resumption and avoid rerunning completed work.
-
-Once all checks pass, attach the source-hashed `acceptance_verification`
-receipt with criterion `goal` and `facts.goal_verified: true` using `accept`.
-Then `advance` with checked step evidence and the new revision. Verify
-`status` is complete and `doctor` reports completion. Use the
-[receipt commands below](#revision-checked-commands-and-receipts). A new
-project outcome uses one pinned instance with an actual owner. This command
-preserves an already pinned instance.
-
-### Enforce stopping with a native hook
-
-If the current Codex surface lacks native Goal controls but supports command
-`Stop` hooks, have the agent configure Byte's project guard for the explicitly
-requested Byte goal loop. Read the current project hook configuration first;
-the installer merges one handler and is safe to repeat.
-
-```bash
-python3 -B <skill>/scripts/goal_stop.py --install --project <absolute-project-root>
-```
-
-Complete Codex's native trust review when required. Check that the host has
-loaded the hook and observe actual continuation in a controlled check before
-relying on it. The guard applies to the project and exact owning Codex
-conversation of a pinned `goal-loop`. Ready work or invalid completion evidence
-requests another native continuation. Verified completion, explicit pause,
-or a verified external dependency with no independent work lets the turn
-end. The hook has no authority to suppress user interrupts, bypass approvals,
-begin another experiment, or change the acceptance criteria.
-
-If the host lacks both native Goal and a compatible stop hook, call
-`workflow.py doctor` before answering. A `continue_work` result means execute
-the next action in this turn. For an unverified or failing stop hook, preserve
-the goal and use the attached command/runtime route while repairing it.
-
-Keep the active turn attached to a native long-job wait when possible.
-If work must outlive the turn, use an already authorized, verified same-chat
-wake route. Without one, leave the outcome active and state the resumption
-condition. The Byte template provides persistence and revision-checked
-iteration. The harness or an authorized delivery route starts future turns.
-
+Prefer an attached wait. For work outliving the turn, verify the authorized
+return route with the intended owner. If that route is unavailable, preserve
+the exact resumption point and disclose the gap. A local state file cannot
+wake an idle chat.
 
 ## Library and project snapshot
 

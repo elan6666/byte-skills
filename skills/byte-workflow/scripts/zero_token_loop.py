@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Universal zero-token watch, anti-stall loop, and self-reflection driver for Byte skills.
+"""Observe Byte jobs and handoffs without polling a model.
 
 Replaces periodic LLM heartbeat polling with pure local Python checks (0 LLM tokens while idle):
 - `init`: Creates `.byte-os/loop-config.json` and optionally installs a macOS launchd agent
   combining WatchPaths (instant event wake) + StartInterval (anti-stall fallback).
 - `tick`: Runs one zero-token check: stops if goal completed/paused; wakes lead on new sealed
-  returns, terminal/error runs, or joint idle stall; injects periodic workflow self-reflection.
+  returns, terminal/error runs, or joint idle stall; supports opt-in review reminders.
 - `wait-run`: Blocks with 0 LLM tokens until a local/SSH process exits, a done file appears,
   or an error pattern hits the log (triggers Reactive Wakeup in clients like Antigravity).
 - `wait-signal`: Self-loop watcher for clients without an external Bridge wake adapter; blocks
@@ -155,10 +155,19 @@ def check_registered_runs(project):
                 cmd += f"; test -f {shlex.quote(str(done_file))} && echo DONE_FILE"
             if log_file:
                 cmd += f"; tail -n 40 -- {shlex.quote(str(log_file))} 2>/dev/null | grep -E {shlex.quote(err_regex)} | tail -n 3"
-            ssh_args = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
+            ssh_args = [
+                "ssh",
+                "-o", "BatchMode=yes",
+                "-o", "ConnectTimeout=10",
+                "-o", "ServerAliveInterval=15",
+                "-o", "ServerAliveCountMax=3",
+            ]
             if run.get("ssh_key"):
                 ssh_args += ["-i", str(Path(run["ssh_key"]).expanduser()), "-o", "IdentitiesOnly=yes"]
-            proc = subprocess.run(ssh_args + ["--", host, cmd], capture_output=True, text=True, timeout=20)
+            try:
+                proc = subprocess.run(ssh_args + ["--", host, cmd], capture_output=True, text=True, timeout=20)
+            except (OSError, subprocess.TimeoutExpired):
+                continue
             if proc.returncode == 0:
                 out = proc.stdout.strip()
                 if "EXITED" in out or "DONE_FILE" in out:
@@ -271,7 +280,7 @@ def cmd_tick(args):
     receipts_dir.mkdir(parents=True, exist_ok=True)
     counter_path = receipts_dir / "zero-token-loop-state.json"
     loop_state = read_json(counter_path, {"wake_count": 0, "notified_manifests": {}, "last_idle_wake": {}})
-    retro_every = max(1, int(cfg.get("retrospective_every_n_wakes", 3)))
+    retro_every = int(cfg.get("retrospective_every_n_wakes", 0))
     retro_file = cfg.get("retrospective_file", ".byte-os/coordination/workflow-retrospective.md")
 
     # 1. Pending manifests (with 20m batch-coalescing gate unless marked milestone/urgent)
@@ -290,14 +299,13 @@ def cmd_tick(args):
             continue
         next_count = int(loop_state.get("wake_count", 0)) + 1
         retro_note = ""
-        if next_count % retro_every == 0:
+        if retro_every > 0 and next_count % retro_every == 0:
             retro_note = (
-                f"【周期自我反思】已完成第 {next_count} 次闭环触发，请在本次验收后顺带复盘近几轮是否存在空等、重复或流程摩擦，"
-                f"直接优化可逆工作流并记录至 {retro_file}。"
+                f"如有可复用的经验，可在授权范围内记录到 {retro_file}。"
             )
         msg = (
             f"【零Token守望·待验工件】清单 {item['manifest']}（SHA-256 {digest[:16]}...）。"
-            f"请独立核验并推进下一轮。{retro_note}"
+            f"请核对当前任务与验收证据，在原授权范围内继续。{retro_note}"
         )
         transport = deliver_bridge_say(project, lead_id, msg, dry_run=args.dry_run)
         rec = {"event": "pending_manifest", "manifest": item["manifest"], "sha256": digest, "transport": transport}
@@ -318,7 +326,7 @@ def cmd_tick(args):
     if run_alerts:
         alert_key = hashlib.sha256(json.dumps(run_alerts, sort_keys=True).encode()).hexdigest()[:16]
         if alert_key != loop_state.get("last_run_alert_key"):
-            msg = f"【零Token守望·长任务终态/异常】检测到已登记运行状态变化：{json.dumps(run_alerts, ensure_ascii=False)}。请核验日志并接续下一步。"
+            msg = f"【零Token守望·长任务终态/异常】检测到已登记运行状态变化：{json.dumps(run_alerts, ensure_ascii=False)}。请核对当前任务、运行标识和日志，再按原授权处理。"
             transport = deliver_bridge_say(project, lead_id, msg, dry_run=args.dry_run)
             if not args.dry_run and transport.get("ok"):
                 loop_state["last_run_alert_key"] = alert_key
@@ -359,11 +367,11 @@ def cmd_tick(args):
                 if alert_count == max_alerts - 1 and target_id != lead_id:
                     # Escalate on final retry if a worker stayed unresponsive (e.g. quota/stuck)
                     target_id = lead_id
-                    reason_msg = f"成员 {target_role} 多次唤醒未响应（{reason_msg}），请总控介入排查或切换模型/任务。"
+                    reason_msg = f"成员 {target_role} 多次唤醒未响应（{reason_msg}），请总控核实当前进度和阻塞原因。"
 
                 msg = (
-                    f"【零Token守望·Swarm精准防停摆 ({alert_count + 1}/{max_alerts})】{reason_msg} "
-                    f"当前状态：{summary}。请立即接续并复盘本次空等根因，记录至 {retro_file}。"
+                    f"【空闲提醒 ({alert_count + 1}/{max_alerts})】{reason_msg} "
+                    f"当前状态为 {summary}。请先核实是否仍有已授权的工作，保留暂停或等待状态。"
                 )
                 transport = deliver_bridge_say(project, target_id, msg, dry_run=args.dry_run)
                 if not args.dry_run and transport.get("ok"):
@@ -418,7 +426,7 @@ def load_board_and_cursors(project):
 def diagnose_board_stall(posts, cursors, cfg, lead_id):
     """Swarm-monitor attribution: find the exact member who can unstick the loop."""
     if not posts:
-        return "lead", lead_id, "共享消息板尚无记录且双方均已空闲，请总控核对进展并分配下一阶段任务。"
+        return "lead", lead_id, "共享消息板尚无记录。"
 
     latest = posts[-1]
     latest_seq = latest.get("seq", 0)
@@ -442,7 +450,7 @@ def diagnose_board_stall(posts, cursors, cfg, lead_id):
             mseq = pending_mentions[-1]["seq"]
             return role, sid, f"成员 @{role} 在 #{mseq} 被点名后尚未回复（last_post_seq={last_post_seq}）。"
 
-    return "lead", lead_id, f"全员在 #{latest_seq} 后均已停下，请总控判断是验收推进还是触发阶段复盘。"
+    return "lead", lead_id, f"共享消息板的最新记录为 #{latest_seq}。"
 
 
 def cmd_post(args):
@@ -619,7 +627,8 @@ def main():
     p_init.add_argument("--interval", type=int, default=180)
     p_init.add_argument("--idle-minutes", type=float, default=20.0)
     p_init.add_argument("--cooldown-minutes", type=float, default=30.0)
-    p_init.add_argument("--retro-every", type=int, default=3)
+    p_init.add_argument("--retro-every", type=int, default=0,
+                        help="Suggest a review every N manifest notifications (disabled by default)")
     p_init.add_argument("--install-launchd", action="store_true")
     p_init.add_argument("--launchd-label", default=None)
     p_init.set_defaults(func=cmd_init)

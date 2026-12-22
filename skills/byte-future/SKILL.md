@@ -1,9 +1,9 @@
 ---
 name: byte-future
-description: "Record a project idea for later when the user requests deferral without implementation."
+description: "Save a deferred idea to a Byte project backlog when requested."
 ---
 
-For an actionable follow-up, use [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry).
+Only for an actionable follow-up in an enabled Workbench, reuse or establish [entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
 Keep a discussion-only or read-only request within its requested scope.
 
 # Byte Future

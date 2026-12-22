@@ -5,8 +5,8 @@ description: "Organize several durable Agent chats as a team. Define a lead and 
 
 # Byte Team
 
-Use [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry)
-for actionable work in a project opted into the Workbench. Read the project's
+For actionable work in an enabled Workbench, reuse or establish
+[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry). Apply the project's
 `AGENTS.md`, your own role document, the current task, and the relevant Byte
 or project skills. Record task-specific skill references in the assignment
 when the worker needs them.

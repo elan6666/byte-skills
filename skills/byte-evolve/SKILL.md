@@ -1,9 +1,10 @@
 ---
 name: byte-evolve
-description: "Improve a role document, project guidance, or skill using verified lessons from ordinary work. Use to audit reusable friction, correct stale instructions, or carry a better method into future tasks."
+description: "Audit or improve reusable Byte guidance, roles or skills from verified project evidence."
 ---
 
-For actionable improvements in an opted-in project, use [Byte entry activation](../byte-do/SKILL.md#activate-the-project-at-entry) if the current turn has not already activated it.
+Only for actionable work in an enabled Workbench, reuse or establish
+[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
 
 # Byte Evolve
 
@@ -13,21 +14,21 @@ the evidence. Explain which change is supported and how to check it. Apply
 the authorized fixes and verify their effect. Keep remaining ideas attached
 to the work that exposed them.
 
-## Start work with the right instructions
+## Keep the model free to choose the method
 
-Read the applicable project `AGENTS.md`, the assigned role document (a project
-`agent.md` or the role bound in `.byte-os/agents/`), the current task, and the
-project or Byte skills that materially help. Project guidance defines shared
-working boundaries. The role defines responsibility, expected deliverables,
-and handoff. Skills contribute methods and checks. The task specifies the
-authorized outcome, scope, and acceptance. Resolve conflicts under current
-user authority and governing project instructions.
+Start with a demonstrated gap in the current host. Prefer removing an
+obsolete rule to adding another instruction. Keep project constraints,
+domain knowledge, permissions, durable ownership and verifiable acceptance.
+Leave reasoning, tool choice, decomposition and iteration to the agent
+unless the user or a real dependency fixes them.
 
-For team work, record important skill references in the existing assignment.
-Use the frozen brief for the assignment's role, scope, acceptance, and any
-pinned project skill text. Apply verified improvements to future assignments.
-If an authority or safety change affects existing work, reconcile the active
-task with the lead before proceeding.
+When the host gains a capability, compare the original failure case with
+and without Byte. Retire the workaround if both meet the same requirements.
+Keep fallbacks conditional and isolated. Use a script for an invariant that
+can be checked mechanically. Avoid new mandatory preflights, quotas or logs.
+
+Preserve existing role assignments and pinned briefs. Apply changes to
+future work unless the owner explicitly revises an active assignment.
 
 ## Remember what matters
 
@@ -44,15 +45,14 @@ editable. Keep credentials, raw transcripts, and unrelated personal details
 out. Share a role lesson with other roles when its scope and evidence justify
 promoting it into project guidance or a reusable skill.
 
-Load current preferences and the bound role's notes at the next task boundary.
+Consult the relevant preference or role note when it affects the decision.
 Search the project's existing [recall records](../byte-status/references/project-recall.md)
 or authorized native history when a prior decision is material. Use current
 observations to check stale or disputed memories.
 
 ## Improve the source when evidence justifies it
 
-At review, handback, or completion, look for a confirmed reusable issue or a
-verified better method. A user correction, repeated failure, misleading rule,
+Improve instructions only within the authorized scope. A user correction, repeated failure, misleading rule,
 or check that caught an important problem can justify a change. Link the
 original task and evidence. Use the existing `.byte-os/LESSONS.md` entry or
 handback when a different owner controls the fix. Ordinary exploration and

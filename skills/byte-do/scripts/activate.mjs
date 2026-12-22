@@ -4,6 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { programHints } from './program.mjs';
+import { handoffHints } from './handoff.mjs';
 import { readBoard, sessionKey, writeBoard } from '../../byte-plan/scripts/workboard.mjs';
 
 function checkout(path) {
@@ -47,6 +49,7 @@ function sessionRef(value) {
 const { values } = parseArgs({ options: {
   project: { type: 'string' },
   session: { type: 'string' },
+  surface: { type: 'string' },
   'task-id': { type: 'string' },
 } });
 
@@ -55,8 +58,17 @@ const native = process.env.CODEX_THREAD_ID;
 const current = sessionRef(values.session || (native && `codex:${native}`));
 if (native && current && sessionKey(current) !== `codex:${native}`)
   throw new Error('Explicit session differs from the current native Codex thread');
+let hints,program;
+if (values.surface) {
+  if (!['app','cli'].includes(values.surface) || !current)
+    throw Error('Supply app or cli and a verified session for document handoff hints');
+  try { hints=handoffHints(project,current.harness+':'+values.surface+':'+current.nativeId); }
+  catch { hints={error:'handoff directory unavailable'}; }
+  try { program=programHints(project,current.harness+':'+values.surface+':'+current.nativeId); }
+  catch { program={error:'check project program before resuming'}; }
+}
 if (!existsSync(join(project, '.byte-os', 'workboard.json'))) {
-  console.log(JSON.stringify({ project, status: 'workbench_not_enabled', registered: [] }));
+  console.log(JSON.stringify({ project, status: 'workbench_not_enabled', registered: [], handoffs:hints, program }));
 } else if (!current) {
   console.log(JSON.stringify({ project, status: 'native_session_unverified', registered: [] }));
 } else {
@@ -85,6 +97,6 @@ if (!existsSync(join(project, '.byte-os', 'workboard.json'))) {
   }
   console.log(JSON.stringify({
     project, status: added.length ? 'registered' : 'already_registered',
-    current, registered: added, revision: board.revision,
+    current, handoffs:hints, program, registered: added, revision: board.revision,
   }));
 }

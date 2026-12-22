@@ -13,7 +13,7 @@
 ```bash
 git clone https://github.com/elan6666/byte-skills.git
 cd byte-skills
-./install.sh --all
+./install.sh
 ```
 
 刷新客户端的技能列表，然后在 Codex 里试一句：
@@ -22,24 +22,26 @@ cd byte-skills
 $byte-do 实现这个改动，运行相关检查，把结果和证据给我看。
 ```
 
-安装脚本会把 Byte 技能放进 `~/.agents/skills` 和 `~/.codex/skills`。不同客户端的调用方式可能不同。
+默认安装到 `~/.agents/skills`。只有客户端需要独立副本时才指定其他目录。若两个目录指向同一份技能，保留现有链接，避免重复安装。
 
 <details>
 <summary>其他客户端、跨会话协作与项目级安装</summary>
 
 - 用 `./install.sh --target PATH` 指定技能目录。重装会替换同名 Byte 技能目录，请先备份本地定制。
-- 跨会话派单使用 `./install.sh --all --bridge`。Bridge 需要 Node.js 24.15–24.x。见[连接指南](skills/byte-bridge/references/setup.md)和[客户端兼容表](packages/byte-bridge/docs/support.md)。
+- 跨会话派单使用 `./install.sh --bridge`。Bridge 需要 Node.js 24.15–24.x。见[连接指南](skills/byte-bridge/references/setup.md)和[客户端兼容表](packages/byte-bridge/docs/support.md)。
 - 只给当前 Codex 项目安装时，在项目目录运行 `npx skills@1.7.4 add elan6666/byte-skills --skill '*' --agent codex --yes --copy`。需要 Bridge 时再运行 `python3 .agents/skills/byte-bridge/scripts/bridge.py bootstrap`。
-- 用 `./install.sh --all --check` 检查已安装内容是否与当前检出版本一致。
+- 用 `./install.sh --check` 检查已安装内容是否与当前检出版本一致。
 
 </details>
 
 ## 选一个入口
 
+单会话里直接描述目标、约束和验收条件。模型自行选择工具、步骤与验证方式。项目已指定 `byte-do` 时沿用该入口。只有涉及项目记录、交接或专用协议时，才需要相应技能。
+
 | 入口 | 什么时候用 |
 | --- | --- |
-| [`byte-do`](skills/byte-do/SKILL.md) | 直接描述任务，由 Byte 选择相关技能和检查。 |
-| [`byte-auto`](skills/byte-auto/SKILL.md) | 把已授权的任务推进到实现、验证和验收。 |
+| [`byte-do`](skills/byte-do/SKILL.md) | 使用现有项目约定，普通任务直接由当前客户端执行。 |
+| [`byte-auto`](skills/byte-auto/SKILL.md) | 在外部作业、中断或跨会话回传后，核实负责人和证据，继续原任务。 |
 | [`byte-team`](skills/byte-team/SKILL.md) | 定义总控和执行岗位，绑定各自的会话，安排跨工作流的共享任务。 |
 | [`byte-workflow`](skills/byte-workflow/SKILL.md) | 保存可复用的步骤、分支和验收条件，随时查当前步骤。 |
 | [`byte-bridge`](skills/byte-bridge/SKILL.md) | 给其他会话或客户端派单，收回结果和证据。 |
@@ -57,9 +59,15 @@ $byte-do 实现这个改动，运行相关检查，把结果和证据给我看�
 
 </details>
 
+## 随模型能力升级维护 Byte
+
+保留领域知识、项目协议、权限、资源边界、跨会话归属和结果证据。让客户端负责当前任务的持续执行。已在使用 Persistent 时，同一阶段无需再启动 Goal、Stop hook 或模型定时检查。外部作业可用[脚本](skills/byte-workflow/references/zero-token-loop.md)观察，先验证返回路径，再承诺无人值守。新配置默认关闭周期复盘。
+
+在模型或客户端升级后，用过去出过错的任务比较原生执行和启用 Byte 的结果。重点看交付质量、越权或重复操作、恢复可靠性，以及时间和用量。如果原生执行已达到相同要求，就删除重复指令。仍有缺口时，把约束放在负责该行为的最小范围内。能用程序核对的条件优先写成测试。详见 [Byte Evolve](skills/byte-evolve/SKILL.md)。
+
 ## Byte Workbench
 
-在本地工作台看任务看板、协作图和像素办公室。封面是工作台内置演示的界面，使用示例数据。
+在同一页查看像素工位、交接状态、任务证据与可选算力读数。封面使用旧版演示数据。
 
 ```bash
 cd apps/byte-workbench
