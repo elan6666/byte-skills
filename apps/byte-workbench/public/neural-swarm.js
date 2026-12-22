@@ -14,6 +14,7 @@ export function createNeuralSwarmView(root) {
     legendOpen: null, // null = auto (>=980px open, <980px collapsed)
   };
 
+  let generation = 0;
   let rafId = 0;
   let replayTimer = 0;
   let canvas = null;
@@ -86,7 +87,7 @@ export function createNeuralSwarmView(root) {
   }
 
   function drawCanvas(ts) {
-    if (!canvas || !ctx || !state.data) return;
+    if (!canvas || !ctx || !state.data || root.hidden) return;
     const rect = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.floor(rect.width));
@@ -214,7 +215,7 @@ export function createNeuralSwarmView(root) {
       }
     });
 
-    rafId = requestAnimationFrame(drawCanvas);
+    if (!state.paused) rafId = requestAnimationFrame(drawCanvas);
   }
 
   function renderTreeSvg(stage, svg) {
@@ -250,43 +251,19 @@ export function createNeuralSwarmView(root) {
     }
   }
 
-  async function openFilePreview(relPath, title) {
-    if (!relPath) {
-      state.drawer = { path: title, content: "演示或虚拟节点暂无本地文件路径。" };
-      render();
-      return;
-    }
-    state.drawer = { path: relPath, content: "正在读取文件内容…" };
+  async function openFilePreview(leaf) {
+    if (!leaf.document) return;
+    const drawer = state.drawer = { path:leaf.title, content:"正在核对文件指纹…" };
     render();
+    const params = new URLSearchParams({project:state.projectId,...leaf.document});
     try {
-      const res = await fetch(
-        `/api/neural-swarm/file?project=${encodeURIComponent(state.projectId)}&path=${encodeURIComponent(relPath)}`,
-      );
+      const res = await fetch('/api/handoff-document?'+params);
       const data = await res.json();
-      state.drawer = {
-        path: relPath,
-        content: data.content || data.error || "空文件",
-      };
-    } catch (err) {
-      state.drawer = { path: relPath, content: `读取失败: ${err.message}` };
-    }
-    render();
-  }
-
-  async function sendCommand(target, text) {
-    if (!text.trim() || !state.projectId) return;
-    try {
-      const res = await fetch(`/api/neural-swarm/post?project=${encodeURIComponent(state.projectId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sender: "user", to: target, kind: "note", text }),
-      });
-      if (res.ok) {
-        await loadData(state.projectId);
-      }
+      drawer.content = data.content || data.error || "空文件";
     } catch {
-      // Ignore network errors silently in UI
+      drawer.content = "暂时无法核对文件";
     }
+    if (state.drawer === drawer) render();
   }
 
   function startReplay() {
@@ -326,12 +303,12 @@ export function createNeuralSwarmView(root) {
     const topLeft = el("div", "ns-top-left");
     const brandRow = el("div", "ns-brand-row");
     const badge = el("span", "ns-brand-badge");
-    const dot = el("span", `ns-brand-dot ${d.core.status === "paused" ? "paused" : ""}`);
-    badge.append(dot, document.createTextNode("NEURAL / SWARM · 作战网"));
+    const dot = el("span", `ns-brand-dot ${d.core.status === "active" ? "" : "paused"}`);
+    badge.append(dot, document.createTextNode("BYTE / 协作图"));
     brandRow.append(badge);
 
     if (state.selectedCluster) {
-      const back = el("button", "ns-back-btn", "← 返回星系总览");
+      const back = el("button", "ns-back-btn", "← 返回协作图");
       back.onclick = () => {
         state.selectedCluster = null;
         state.drawer = null;
@@ -340,18 +317,18 @@ export function createNeuralSwarmView(root) {
       brandRow.append(back);
     }
 
-    const h1 = el("h2", "ns-hero-title", state.selectedCluster ? `${(d.clusters.find((c) => c.id === state.selectedCluster) || {}).title || ""} · 光纤下钻` : "把散落的研究，接成一张作战网。");
-    const sub = el("p", "ns-hero-sub", "Turn scattered research & agents into an operating network.");
-    const meta = el("div", "ns-hero-meta", `${d.core.subtitle} · ${d.stallDiagnosis?.reason || "协同健康"}`);
+    const h1 = el("h2", "ns-hero-title", state.selectedCluster ? `${(d.clusters.find((c) => c.id === state.selectedCluster) || {}).title || ""} · 关联记录` : "项目协作关系");
+    const sub = el("p", "ns-hero-sub", "连线来自交接记录，动画仅作示意。");
+    const meta = el("div", "ns-hero-meta", `${d.core.subtitle} · ${d.stallDiagnosis?.reason || "暂无状态"}`);
     topLeft.append(brandRow, h1, sub, meta);
     shell.append(topLeft);
 
     // Top-right Controls + Legend Card (in Galaxy view)
     const topRight = el("div", "ns-top-right");
     const controls = el("div", "ns-controls");
-    const replayBtn = el("button", `ns-pill-btn ${state.replaying ? "active" : ""}`, state.replaying ? "⟳ 回放中" : "▶ 重播 Replay");
+    const replayBtn = el("button", `ns-pill-btn ${state.replaying ? "active" : ""}`, state.replaying ? "⟳ 回放中" : "▶ 回放记录");
     replayBtn.onclick = startReplay;
-    const pauseBtn = el("button", `ns-pill-btn ${state.paused ? "active" : ""}`, state.paused ? "▶ 继续" : "⏸ 暂停 Pause");
+    const pauseBtn = el("button", `ns-pill-btn ${state.paused ? "active" : ""}`, state.paused ? "▶ 继续" : "⏸ 暂停动画");
     pauseBtn.onclick = () => {
       state.paused = !state.paused;
       render();
@@ -370,7 +347,7 @@ export function createNeuralSwarmView(root) {
 
     const legendEl = el("div", "ns-legend-card");
     if (!state.selectedCluster) {
-      legendEl.append(el("div", "ns-legend-head", `${d.clusters.length} 个作战集群`));
+      legendEl.append(el("div", "ns-legend-head", `${d.clusters.length} 个节点`));
       const list = el("div", "ns-legend-list");
       for (const c of d.clusters) {
         const item = el("button", "ns-legend-item");
@@ -404,9 +381,9 @@ export function createNeuralSwarmView(root) {
     if (!state.selectedCluster) {
       const coreCard = el("div", "ns-core-card");
       coreCard.append(
-        el("div", "ns-core-kicker", "OPERATING OBJECTIVE"),
+        el("div", "ns-core-kicker", "PROJECT"),
         el("div", "ns-core-title", d.core.title),
-        el("div", "ns-core-sub", `待验 ${d.metrics.pendingCount || 0} · 在跑 ${d.metrics.runningCount || 0}`),
+        el("div", "ns-core-sub", `Bridge 待验 ${d.metrics.pendingCount || 0} · 运行记录 ${d.metrics.runningCount || 0}`),
       );
       shell.append(coreCard);
 
@@ -427,13 +404,14 @@ export function createNeuralSwarmView(root) {
           if (!p) continue;
           const matches = !q || `${c.title} ${c.sub} ${c.en}`.toLowerCase().includes(q);
           const card = el("button", `ns-jelly-card ${matches ? "" : "dimmed"}`);
+          card.title = c.title + " · " + c.sub;
           card.style.left = `${p.x}px`;
           card.style.top = `${p.y}px`;
           const top = el("div", "ns-jelly-top");
           const num = el("span", "ns-jelly-num", String(c.count));
           num.style.color = c.color;
           const st = el("span", `ns-jelly-state ${c.state}`);
-          st.append(el("i"), document.createTextNode(c.state === "working" ? "活跃" : c.state === "stalled" ? "告警" : "休眠"));
+          st.append(el("i"), document.createTextNode(c.state === "working" ? "运行记录" : c.state === "stalled" ? "异常" : "记录"));
           top.append(num, st);
           card.append(top, el("div", "ns-jelly-title", c.title), el("div", "ns-jelly-sub", c.sub));
           card.onclick = () => {
@@ -475,7 +453,8 @@ export function createNeuralSwarmView(root) {
         const bTitle = el("div", "ns-branch-title");
         bTitle.append(bDot, document.createTextNode(b.title));
         bEl.append(bTitle, el("div", "ns-branch-sub", `${b.subtitle} · Out ${b.outCount} / In ${b.inCount}`));
-        bEl.onclick = () => openFilePreview(b.path, b.title);
+        bEl.disabled = !b.children.length;
+        bEl.onclick = () => openFilePreview(b.children.at(-1));
         colMid.append(bEl);
 
         for (const leaf of b.children || []) {
@@ -486,7 +465,7 @@ export function createNeuralSwarmView(root) {
           const lTitle = el("div", "ns-branch-title");
           lTitle.append(lDot, document.createTextNode(leaf.title));
           lEl.append(lTitle, el("div", "ns-branch-sub", leaf.subtitle));
-          lEl.onclick = () => openFilePreview(leaf.path, leaf.title);
+          lEl.onclick = () => openFilePreview(leaf);
           colLeaf.append(lEl);
         }
       }
@@ -519,87 +498,72 @@ export function createNeuralSwarmView(root) {
       shell.append(drawer);
     }
 
-    // Bottom Metrics & Direct Board Post Dock
+    // Metrics and local filter
     const dock = el("div", "ns-bottom-dock");
     const metricsRow = el("div", "ns-metrics-row");
     for (const [label, val] of [
-      ["总节点 Nodes", d.metrics.totalNodes],
-      ["连接 Links", d.metrics.totalLinks],
-      ["已验收 Verified", d.metrics.verifiedCount],
-      ["停摆告警 Stalls", d.metrics.stalledCount],
+      ["节点", d.metrics.totalNodes],
+      ["关联", d.metrics.totalLinks],
+      ["Bridge 已核验", d.metrics.verifiedCount],
+      ["异常记录", d.metrics.stalledCount],
     ]) {
       const box = el("div", "ns-metric-box");
       box.append(el("small", "", label), el("strong", "", String(val ?? 0)));
       metricsRow.append(box);
     }
     const cmdRow = el("form", "ns-command-row");
-    const targetSel = el("select", "ns-target-select");
-    for (const [val, lbl] of [
-      ["filter", "🔍 筛选图谱"],
-      ["lead", "@总控 (board)"],
-      ["codex-methods", "@Codex主力"],
-      ["ag-methods", "@AG主力"],
-    ]) {
-      const opt = el("option", "", lbl);
-      opt.value = val;
-      targetSel.append(opt);
-    }
     const input = el("input", "ns-command-input");
-    input.placeholder = "筛选节点或向 Swarm 共享板直接发指令…";
+    input.type = "search";
+    input.placeholder = "按会话或客户端筛选";
+    input.setAttribute("aria-label",input.placeholder);
     input.value = state.query;
     input.oninput = () => {
-      if (targetSel.value === "filter") {
-        state.query = input.value;
-        const cards = shell.querySelectorAll(".ns-jelly-card");
-        const q = state.query.toLowerCase();
-        cards.forEach((c) => {
-          c.classList.toggle("dimmed", Boolean(q) && !c.textContent.toLowerCase().includes(q));
-        });
+      state.query = input.value;
+      for (const card of shell.querySelectorAll(".ns-jelly-card")) {
+        card.classList.toggle("dimmed", !card.textContent.toLowerCase().includes(state.query.toLowerCase()));
       }
     };
-    const sendBtn = el("button", "ns-send-btn", "→");
-    sendBtn.type = "submit";
-    cmdRow.onsubmit = async (e) => {
-      e.preventDefault();
-      if (targetSel.value === "filter") {
-        state.query = input.value;
-        render();
-        return;
-      }
-      const txt = input.value.trim();
-      if (!txt) return;
-      input.value = "";
-      await sendCommand(targetSel.value, txt);
-    };
-    cmdRow.append(targetSel, input, sendBtn);
-    dock.append(metricsRow, cmdRow);
+    cmdRow.onsubmit = e => e.preventDefault();
+    cmdRow.append(input);
+    dock.append(metricsRow);
+    if (!state.selectedCluster) dock.append(cmdRow);
     shell.append(dock);
 
     root.replaceChildren(shell);
     rafId = requestAnimationFrame(drawCanvas);
   }
 
-  async function loadData(projectId) {
-    state.projectId = projectId;
-    try {
-      const res = await fetch(`/api/neural-swarm?project=${encodeURIComponent(projectId)}`);
-      if (res.ok) {
-        state.data = await res.json();
-        render();
-      }
-    } catch {
-      // keep previous state on transient errors
-    }
+  function stop() {
+    generation++;
+    cancelAnimationFrame(rafId);
+    clearInterval(replayTimer);
+    state.replaying = false;
   }
-
   return {
-    update(projectId) {
+    async update(projectId) {
       if (!projectId) return;
-      loadData(projectId);
+      stop();
+      const request = generation;
+      if (projectId !== state.projectId) {
+        Object.assign(state,{projectId,selectedCluster:null,data:null,query:'',drawer:null,linkFilter:'all'});
+        root.replaceChildren();
+      }
+      try {
+        const res = await fetch('/api/neural-swarm?project='+encodeURIComponent(projectId));
+        if (!res.ok) throw Error();
+        const data = await res.json();
+        if (generation !== request) return;
+        const selected = state.data?.clusters.find(c=>c.id===state.selectedCluster);
+        if (selected?.key !== data.clusters.find(c=>c.id===state.selectedCluster)?.key) {
+          state.selectedCluster=null;
+          state.drawer=null;
+        }
+        state.data=data;
+        render();
+      } catch {
+        if (generation === request) root.replaceChildren(el('p','wb-empty','无法读取协作图，请刷新重试。'));
+      }
     },
-    destroy() {
-      cancelAnimationFrame(rafId);
-      if (replayTimer) clearInterval(replayTimer);
-    },
+    destroy:stop,
   };
 }

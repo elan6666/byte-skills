@@ -534,7 +534,7 @@ export class OfficeGame {
       align: "center",
       color: "#637e66",
     });
-    label(c, "实验设备", 878, 373, {
+    label(c, "运行作业", 878, 373, {
       size: 12,
       align: "center",
       color: "#637e66",

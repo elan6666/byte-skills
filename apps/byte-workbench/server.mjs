@@ -1,3 +1,4 @@
+import { makeCompute, readComputeConfig } from "./lib/compute.mjs";
 import http from "node:http";
 import { readFileSync, statSync, existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -9,9 +10,12 @@ import { demoProject, demoSnapshot } from "./lib/demo.mjs";
 import { scoped, hash } from "./lib/files.mjs";
 import { collectRecall, queryRecall } from "../../skills/byte-status/scripts/recall.mjs";
 import { taskHistory } from "./lib/history.mjs";
+import {readProgress} from '../../skills/byte-do/scripts/program.mjs';
 import { displaySnapshot } from './lib/workboard.mjs';
 import { readBoard, writeBoard, changeBoard, sessionKey } from '../../skills/byte-plan/scripts/workboard.mjs';
-import { buildDemoNeuralSwarm, buildNeuralSwarm, appendNeuralBoardPost } from './lib/neural-swarm.mjs';
+import { readTodos, writeTodos, applyTodoAction, exportNativePayload, collectNativeTodos } from '../../skills/byte-do/scripts/todo.mjs';
+import { buildDemoNeuralSwarm, buildNeuralSwarm } from './lib/neural-swarm.mjs';
+import { readHandoffDocument } from '../../skills/byte-do/scripts/handoff.mjs';
 const dir = dirname(fileURLToPath(import.meta.url));
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -24,11 +28,14 @@ export function createWorkbench({
   config,
   home,
   discover = true,
+  discoverProjects = discover,
   demoOnly = false,
   interval = 2500,
+  computeConfig = null,
 } = {}) {
   const native = new NativeCatalog({ home, enabled: discover && !demoOnly }),
-    catalog = new ProjectCatalog(native, { config, roots });
+    catalog = new ProjectCatalog(discoverProjects ? native : { projects: () => [] }, { config, roots });
+  const compute = makeCompute(demoOnly ? null : computeConfig);
   let demoStep = 0;
   const clients = new Set();
   let tick;
@@ -37,7 +44,7 @@ export function createWorkbench({
       throw Error("演示服务不读取真实项目");
     return id === demoProject.id
       ? demoSnapshot(demoStep)
-      : displaySnapshot(projectSnapshot(catalog.get(id), native));
+      : displaySnapshot(projectSnapshot(catalog.get(id), native), { home: native.home });
   };
   function send(res, status, value) {
     res.writeHead(status, {
@@ -91,6 +98,10 @@ export function createWorkbench({
         demoStep = (demoStep + 1) % 5;
         return send(res, 200, demoSnapshot(demoStep));
       }
+      if (req.method === "GET" && url.pathname === "/api/compute") {
+        if (demoOnly || id === demoProject.id) return send(res, 200, {enabled:false});
+        return send(res, 200, await compute(catalog.get(id).root));
+      }
       if (req.method === "GET" && url.pathname === "/api/snapshot")
         return send(res, 200, snapshot(id));
       if (req.method === "GET" && url.pathname === "/api/neural-swarm") {
@@ -99,34 +110,24 @@ export function createWorkbench({
         const p = catalog.get(id);
         return send(res, 200, buildNeuralSwarm(p.root, snapshot(id)));
       }
-      if (req.method === "GET" && url.pathname === "/api/neural-swarm/file") {
-        if (demoOnly || id === demoProject.id)
-          return send(res, 200, { path: "demo", content: "演示模式不读取本地真实文件内容。" });
+      if (req.method === "GET" && url.pathname === "/api/program-progress") {
+        if (demoOnly || id === demoProject.id) return send(res,403,{error:'演示不读取项目记录'});
         const p = catalog.get(id);
-        const relPath = url.searchParams.get("path") || "";
-        const ext = extname(relPath).toLowerCase();
-        if (![".md", ".json", ".jsonl", ".py", ".log", ".txt", ".yaml", ".yml", ".mjs"].includes(ext))
-          throw Error("不支持预览此类型文件");
-        const file = scoped(p.root, relPath);
-        if (!existsSync(file) || !statSync(file).isFile())
-          return send(res, 404, { error: "文件不存在" });
-        const raw = readFileSync(file, "utf8");
-        return send(res, 200, { path: relPath, content: raw.slice(0, 65536), truncated: raw.length > 65536 });
-      }
-      if (req.method === "POST" && url.pathname === "/api/neural-swarm/post") {
-        if (demoOnly || id === demoProject.id)
-          return send(res, 403, { error: "示例模式不写入真实共享板" });
-        let raw = "";
-        for await (const chunk of req) {
-          raw += chunk;
-          if (Buffer.byteLength(raw) > 64 * 1024) return send(res, 413, { error: "请求过大" });
+        try {
+          return send(res,200,{content:readProgress(p.root,url.searchParams.get('lane'),url.searchParams.get('sha'))});
+        } catch {
+          return send(res,409,{error:'进展已更新或凭据无效，请重新选择。'});
         }
-        const payload = JSON.parse(raw || "{}");
-        if (!String(payload.text || "").trim())
-          return send(res, 400, { error: "消息内容不能为空" });
+      }
+      if (req.method === "GET" && url.pathname === "/api/handoff-document") {
+        if (demoOnly || id === demoProject.id) return send(res,403,{error:'演示不读取文档'});
         const p = catalog.get(id);
-        const entry = appendNeuralBoardPost(p.root, payload);
-        return send(res, 201, { ok: true, entry });
+        try {
+          const content = readHandoffDocument(p.root, ...['delivery','kind','sha'].map(k=>url.searchParams.get(k)));
+          return send(res,200,{content});
+        } catch {
+          return send(res,409,{error:'文档已变化或引用无效，请重新核对交接记录。'});
+        }
       }
       if (req.method === 'POST' && url.pathname === '/api/workboard') {
         if(demoOnly || id===demoProject.id)return send(res,403,{error:'示例不修改真实登记'});
@@ -139,6 +140,46 @@ export function createWorkbench({
         }
         const board=writeBoard(p.root,revision,b=>changeBoard(b,action,value));
         return send(res,200,{board,snapshot:snapshot(id)});
+      }
+      if (req.method === 'GET' && url.pathname === '/api/todos') {
+        if (demoOnly || id === demoProject.id) {
+          const s = demoSnapshot(demoStep);
+          return send(res, 200, { todos: s.todos, nativeTodos: s.nativeTodos, demo: true });
+        }
+        const p = catalog.get(id);
+        const raw = projectSnapshot(p, native);
+        return send(res, 200, {
+          todos: readTodos(p.root),
+          nativeTodos: collectNativeTodos(p.root, { home: native.home, sessions: raw.sessions }),
+        });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/todos/export') {
+        const harness = url.searchParams.get('harness') || 'antigravity';
+        const owner = url.searchParams.get('owner') || '';
+        const group = url.searchParams.get('group') || '';
+        const includeDone = url.searchParams.get('activeOnly') !== '1';
+        const store = (demoOnly || id === demoProject.id)
+          ? demoSnapshot(demoStep).todos
+          : readTodos(catalog.get(id).root);
+        return send(res, 200, exportNativePayload(store, { harness, owner, group, includeDone }));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/todos') {
+        if (demoOnly || id === demoProject.id)
+          return send(res, 403, { error: '示例模式不修改真实项目待办' });
+        let raw = '';
+        for await (const chunk of req) {
+          raw += chunk;
+          if (Buffer.byteLength(raw) > 512 * 1024)
+            return send(res, 413, { error: '请求过大' });
+        }
+        const body = JSON.parse(raw);
+        const { revision, action, value } = body;
+        const p = catalog.get(id);
+        const payload = action === 'add' ? { source: 'workbench', ...value } : value;
+        const { store, result } = writeTodos(p.root, revision ?? null, (s) =>
+          applyTodoAction(s, action, payload),
+        );
+        return send(res, 200, { todos: store, result, snapshot: snapshot(id) });
       }
       if (req.method === "GET" && url.pathname === "/api/recall") {
         if (id === demoProject.id || demoOnly)
@@ -232,9 +273,12 @@ export function createWorkbench({
   });
   server.on("listening", () => {
     tick = setInterval(() => {
+      // One coherent read per project per tick, regardless of how many tabs are open.
+      const snapshots = new Map();
       for (const c of clients) {
         try {
-          const s = snapshot(c.id);
+          if (!snapshots.has(c.id)) snapshots.set(c.id,snapshot(c.id));
+          const s = snapshots.get(c.id);
           if (s.revision !== c.revision) {
             c.revision = s.revision;
             c.res.write(`event: snapshot\ndata: ${JSON.stringify(s)}\n\n`);
@@ -263,7 +307,7 @@ if (
   const args = process.argv.slice(2);
   if (args.includes("--help")) {
     console.log(
-      "Byte Workbench\nnode server.mjs [--port 4317] [--project /absolute/project] [--config /path/projects.json] [--no-discovery] [--demo]\n原生状态只读；展示与任务方案写所选项目的.byte-os/workboard.json。绑定127.0.0.1。",
+      "Byte Workbench\nnode server.mjs [--port 4317] [--compute-config /path/private.json] [--project /absolute/project] [--config /path/projects.json] [--no-discovery|--no-project-discovery] [--demo]\n原生状态只读；展示与任务方案写所选项目的.byte-os/workboard.json。绑定127.0.0.1。",
     );
     process.exit(0);
   }
@@ -279,7 +323,9 @@ if (
   const server = createWorkbench({
     roots,
     config,
+    computeConfig: args.includes("--compute-config") ? readComputeConfig(args[args.indexOf("--compute-config")+1]) : null,
     discover: !args.includes("--no-discovery"),
+    discoverProjects: !args.includes("--no-project-discovery"),
     demoOnly: args.includes("--demo"),
   });
   server.on("error", (e) => {

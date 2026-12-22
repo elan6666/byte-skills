@@ -169,7 +169,7 @@ const actionText = {
   coffee: "倒一杯咖啡",
   window: "看看窗外",
   stroll: "走动一下",
-  supervise: "查看实验设备",
+  supervise: "查看运行作业",
   review: "核对结果",
   help: "等待协助",
   wait: "等待伙伴返还",

@@ -1,11 +1,9 @@
 import { drawAgent, drawMachine } from "./art.js";
-import { OfficeGame } from "./office-game.js";
 import { mountWorklog } from "./worklog.js";
-import { matchingSessions, sessionLocation } from "./session-navigation.js";
 import { mountMission } from "./mission.js";
 import { mountCollaboration } from "./collaboration.js";
-const $ = (s) => document.querySelector(s),
-  $$ = (s) => [...document.querySelectorAll(s)];
+import { mountTodos } from "./todos.js";
+const $ = (s) => document.querySelector(s);
 const el = (tag, cls, value) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -115,13 +113,8 @@ let projects = [],
   selected = null,
   source = null,
   selectionVersion = 0,
-  filter = "all",
-  deskQuery = "",
   selectedDesk = null,
   panel = "goal",
-  expanded = new Map(),
-  seen = new Map(),
-  floor = 0,
   demoAuto = true,
   demoDeadline = 0,
   demoBusy = false,
@@ -196,11 +189,6 @@ function displayState(s) {
     return "接入已失效";
   return stateNames[s.workState] || s.workState;
 }
-function isAttention(s) {
-  return snapshot.tasks.some(
-    (t) => s.taskIds?.includes(t.id) && attentionStates.has(t.state),
-  );
-}
 function showInspector() {
   const node = $("#inspector");
   node.classList.remove("closed");
@@ -209,7 +197,6 @@ function loadProjects() {
   return api("/api/projects").then((data) => {
     projects = data.projects;
     $("#add-project").hidden = data.mode === "demo";
-    $("#demo").hidden = data.mode === "demo";
     $("#project-count").textContent = projects.length;
     renderProjects();
     return data;
@@ -219,7 +206,6 @@ function renderProjects() {
   const list = $("#projects"),
     q = $("#project-search").value.trim().toLowerCase();
   list.replaceChildren();
-  $("#demo").setAttribute("aria-current", String(selected === "demo-office"));
   for (const p of projects.filter((p) =>
     (p.name + " " + p.root).toLowerCase().includes(q),
   )) {
@@ -258,6 +244,7 @@ async function selectProject(id) {
   const version = ++selectionVersion;
   worklog.clear();
   mission.clear();
+  todosPanel.clear();
   $("#office").hidden = true;
   setProjectsOpen(false);
   source?.close();
@@ -266,14 +253,8 @@ async function selectProject(id) {
   snapshot = null;
   selectedDesk = null;
   panel = "goal";
-  filter = "all";
-  deskQuery = "";
-  expanded = new Map();
-  seen = new Map();
-  floor = 0;
   demoAuto = true;
   demoDeadline = performance.now() + 22000;
-  search.value = "";
   $("#inspector").classList.add("closed");
   streamState("正在读取");
   $("#crumb").textContent = "读取项目…";
@@ -284,6 +265,7 @@ async function selectProject(id) {
     applySnapshot(data);
     const url = new URL(location);
     url.searchParams.set("project", id);
+    url.searchParams.delete("view");
     history.replaceState(null, "", url);
     source = new EventSource("/api/events?project=" + encodeURIComponent(id));
     source.addEventListener("snapshot", (e) => {
@@ -316,6 +298,7 @@ function applySnapshot(data) {
   snapshot = data;
   mission.update(data);
   worklog.update(data);
+  todosPanel.update(data);
   if (data.demo && (first || priorStep !== data.demoStep))
     demoDeadline = performance.now() + 22000;
   $("#demo-play").textContent = demoAuto ? "Ⅱ 暂停剧情" : "▶ 自动剧情";
@@ -328,111 +311,13 @@ function applySnapshot(data) {
   $("#demo-banner").hidden = !data.demo;
   $("#updated").textContent = "快照 " + time(data.observedAt);
   $("#warnings").replaceChildren(...data.warnings.map(note));
-  const w = data.workflow;
-  $("#goal").textContent = w?.goal || "尚未登记项目工作流";
-  $("#stage").textContent = w
-    ? [
-        workflowLabel(w.stage),
-        w.iteration != null ? "第 " + w.iteration + " 轮" : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "先看会话与协作记录，不推断总体完成度";
-  $("#session-count").textContent = data.counts.sessions;
-  $("#connected-count").textContent = data.counts.connected + " 个有效接入 · " + (data.counts.discovered ?? data.counts.sessions) + " 个可登记会话";
   $("#attention-count").textContent = data.counts.needsAttention;
-  $("#verified-count").textContent = data.tasks.length
-    ? `${data.counts.verified} / ${data.tasks.length}`
-    : "—";
-  $("#verified-caption").textContent = "已核验任务 / 已登记任务";
+  $("#attention-stat").hidden = !data.counts.needsAttention;
   coordination.update(data);
-  renderRooms();
   renderRuns();
   renderEvents();
   renderDetails();
   streamState(data.demo ? "示例连接" : "本地状态已同步", true);
-}
-function renderRooms() {
-  if (!snapshot) return;
-  $$("[data-filter]").forEach((b) =>
-    b.classList.toggle("active", b.dataset.filter === filter),
-  );
-  const harnesses = [
-    ...new Set([
-      "codex",
-      "zcode",
-      "claude",
-      "opencode",
-      ...snapshot.sessions.map((s) => s.harness),
-    ]),
-  ];
-  const maxFloor = Math.ceil(harnesses.length / 4);
-  floor = Math.min(floor, maxFloor - 1);
-  const zones = harnesses.slice(floor * 4, floor * 4 + 4);
-  const visible = [];
-  const pages = $("#room-pages");
-  pages.replaceChildren();
-  for (const h of zones) {
-    const group = matchingSessions(snapshot.sessions, {harness:h,filter,query:deskQuery,attention:isAttention});
-    const page = Math.min(
-      expanded.get(h) || 0,
-      Math.max(0, Math.ceil(group.length / 6) - 1),
-    );
-    visible.push(...group.slice(page * 6, page * 6 + 6));
-    if (group.length > 6) {
-      const control = button(
-        `${names[h] || h} ${page + 1}/${Math.ceil(group.length / 6)} 页 ↻`,
-        "room-page",
-        () => {
-          expanded.set(h, (page + 1) % Math.ceil(group.length / 6));
-          renderRooms();
-        },
-      );
-      control.title = "每个分区显示六位伙伴；点击换一组";
-      pages.append(control);
-    }
-  }
-  $("#floor-label").textContent =
-    `${floor + 1}F · ${zones.map((h) => names[h] || h).join(" / ")}`;
-  $("#floor-prev").disabled = floor === 0;
-  $("#floor-next").disabled = floor === maxFloor - 1;
-  $("#scene-count").textContent =
-    `当前显示 ${visible.length} / ${snapshot.sessions.length} 个对话 · 完整名册可定位所有对话`;
-  const roster = $("#all-sessions");
-  roster.replaceChildren();
-  const matches = matchingSessions(snapshot.sessions,{filter,query:deskQuery,attention:isAttention});
-  $("#roster-count").textContent = `${matches.length} / ${snapshot.sessions.length}`;
-  for (const s of matches) {
-    const entry = button(`${s.title} · ${names[s.harness] || s.harness}${s.parentNativeId ? ' · 子代理' : ''}`, 'roster-entry', () => {
-      const where = sessionLocation(snapshot.sessions,harnesses,s.id);
-      if (!where) return;
-      filter='all'; deskQuery=''; search.value='';
-      floor=where.floor; expanded.set(where.harness,where.page);
-      selectedDesk=s.id; panel='session';
-      renderRooms(); showInspector(); renderDetails();
-      $("#rooms").scrollIntoView({behavior:'smooth',block:'center'});
-    });
-    entry.dataset.nativeId=s.nativeId;
-    roster.append(entry);
-  }
-  if (!matches.length) roster.append(note('当前筛选没有匹配对话；清空搜索或切换到所有工位。'));
-  game.sync(snapshot, {
-    harnesses: zones,
-    sessions: visible,
-    filter,
-    query: deskQuery,
-  });
-  game.selected = selectedDesk;
-  game.setPaused(reduced);
-  $("#scene-caption").textContent = snapshot.demo
-    ? [
-        "主会话开始设计；短测试助手正在忙，其余伙伴自由活动。",
-        "监督伙伴接手长任务；主会话可以休息一下。",
-        "出现需要处理的问题，伙伴举起了求助标记。",
-        "成果送回，主会话和评审伙伴开始核对。",
-        "这一轮核验通过，主会话继续推进下一步。",
-      ][snapshot.demoStep]
-    : "人物根据登记状态演绎；「?」代表当前状态未知。";
 }
 function renderRuns() {
   const list = $("#runs");
@@ -834,29 +719,17 @@ async function copy(value) {
   }
 }
 $("#project-search").addEventListener("input", renderProjects);
-$("#demo").onclick = $("#welcome-demo").onclick = () =>
-  selectProject("demo-office");
 $("#goal-board").onclick = () => {
   panel = "goal";
   selectedDesk = null;
   showInspector();
-  renderRooms();
   renderDetails();
 };
 $("#attention-stat").onclick = () => {
   panel = "attention";
-  filter = "attention";
   showInspector();
-  renderRooms();
   renderDetails();
 };
-$$("[data-filter]").forEach(
-  (b) =>
-    (b.onclick = () => {
-      filter = b.dataset.filter;
-      renderRooms();
-    }),
-);
 $("#close-inspector").onclick = () => $("#inspector").classList.add("closed");
 $("#copy-root").onclick = () => copy(snapshot.project.root);
 $("#refresh").onclick = async () => {
@@ -897,8 +770,7 @@ $("#demo-play").onclick = () => {
 function setMotion() {
   document.body.classList.toggle("reduced", reduced);
   $("#sound").setAttribute("aria-pressed", String(!reduced));
-  $("#sound").textContent = reduced ? "▶ 继续生活" : "Ⅱ 暂停动作";
-  game.setPaused(reduced);
+  $("#sound").textContent = reduced ? "▶ 恢复动画" : "Ⅱ 暂停动画";
 }
 $("#sound").onclick = () => {
   reduced = !reduced;
@@ -938,6 +810,21 @@ document.addEventListener("keydown", (e) => {
 const mission = mountMission({ root: $("#mission-root"), api, onSnapshot: applySnapshot, onExecution: id => worklog.open("tasks", id), toast });
 $("#todo-root").append($("#mission-todos"));
 const worklog = mountWorklog({ api, element: $("#worklog-root"), formatEvent: kind => eventNames[kind] || kind, transportNames, observationNames, toast });
+const todosPanel = mountTodos({
+  root: $("#wb-todos"),
+  totalEl: $("#todos-total"),
+  badgeEl: $("#todos-badge"),
+  api,
+  onSnapshot: applySnapshot,
+  toast,
+});
+$("#todos-jump").onclick = () => {
+  const detail = $("#todos-detail");
+  if (detail) {
+    detail.open = true;
+    detail.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+};
 $("#recall-toggle").onclick = () => worklog.open("memory");
 
 function setProjectsOpen(open) {
@@ -947,15 +834,7 @@ function setProjectsOpen(open) {
 $("#projects-toggle").onclick = () => setProjectsOpen(!$(".app").classList.contains("projects-open"));
 const coordination = mountCollaboration({
   root: $("#coordination-nav"),
-  panels: Object.fromEntries(["overview", "board", "members", "graph", "office"].map((id) => [id, $("#wb-" + id)])),
-  onView(view) {
-    $("#sound").hidden = view !== "office";
-    if (view === "office" && snapshot) renderRooms();
-    const url = new URL(location);
-    if (view === "overview") url.searchParams.delete("view");
-    else url.searchParams.set("view", view);
-    history.replaceState(null, "", url);
-  },
+  panels: Object.fromEntries(["studio","handoffs","board","members"].map(id => [id, $("#wb-"+id)])),
   onMember(id) {
     selectedDesk = id;
     panel = "session";
@@ -970,72 +849,12 @@ const coordination = mountCollaboration({
       worklog.open("tasks", record.id);
     }
   },
-  onGoal: () => $("#goal-board").click(),
   onRegister: () => mission.register(),
-  onTimeline: () => toggleSupport("#activity-panel", true),
   onHistory: () => worklog.open("tasks"),
   formatEvent: (kind) => eventNames[kind] || kind,
   workflowLabel,
   memberStatus: displayState,
 });
-coordination.view(new URL(location).searchParams.get("view"));
-const search = el("input", "desk-search");
-search.placeholder = "⌕ 查找对话";
-search.setAttribute("aria-label", "查找项目对话");
-search.addEventListener("input", () => {
-  deskQuery = search.value;
-  if (deskQuery.trim()) $("#roster-panel").open = true;
-  renderRooms();
-});
-$(".room-toolbar").append(search);
-const game = new OfficeGame($("#rooms"), {
-  onSelect: (id) => {
-    selectedDesk = id;
-    panel = "session";
-    showInspector();
-    renderDetails();
-  },
-  onBoard: () => $("#goal-board").click(),
-  onEvent: (e) => {
-    $("#scene-caption").textContent = e.message;
-  },
-});
-window.byteOfficeScene = Object.freeze({ getState: () => game.debug() });
-$("#zoom-in").onclick = () => game.zoom(0.2);
-$("#zoom-out").onclick = () => game.zoom(-0.2);
-$("#fit-scene").onclick = () => game.fit();
-$("#names-toggle").onclick = () => {
-  game.showNames = !game.showNames;
-  $("#names-toggle").setAttribute("aria-pressed", String(game.showNames));
-  game.paint();
-};
-$("#roster-toggle").onclick = () => {
-  $("#roster-panel").open = !$("#roster-panel").open;
-  if ($("#roster-panel").open) $("#roster-panel").scrollIntoView({behavior:'smooth',block:'start'});
-};
-$("#floor-prev").onclick = () => {
-  floor--;
-  renderRooms();
-};
-$("#floor-next").onclick = () => {
-  floor++;
-  renderRooms();
-};
-$("#scene-speed").onclick = () => {
-  game.setSpeed(game.speed === 1 ? 2 : 1);
-  $("#scene-speed").textContent = game.speed + "× 生活";
-};
-$("#fullscreen").onclick = () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else $(".game-shell").requestFullscreen?.();
-};
-function toggleSupport(selector, open) {
-  const element = $(selector);
-  element.open = open ?? !element.open;
-  if (element.open) element.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "start" });
-}
-$("#runs-toggle").onclick = () => toggleSupport("#equipment-panel");
-$("#events-toggle").onclick = () => toggleSupport("#activity-panel");
 setMotion();
 setInterval(() => {
   if (
@@ -1050,7 +869,7 @@ setInterval(() => {
 loadProjects()
   .then(() => {
     const id = new URL(location).searchParams.get("project");
-    if (id) selectProject(id);
+    if (id || projects.length===1) selectProject(id || projects[0].id);
   })
   .catch((e) => {
     streamState("无法连接本地服务");

@@ -2,14 +2,25 @@
 
 [简体中文](README.zh-CN.md) · English
 
-A local collaboration dashboard for Byte Skills. The overview shows the recorded
-objective, progress, follow-ups, collaboration threads and team. Open the board
-to search tasks or inspect evidence, the members view to filter by chat, and the
-graph to trace saved project relationships.
+One pixel studio per project, including legacy view links. Select a desk for receipt times or open a document to verify its digest. The star marks the registered lead. Animation is decorative. Handoffs, tasks, evidence, sessions and history expand in place. A single project opens automatically.
 
-The **Pixel Office** tab is a living, top-down map with original artwork. Each
-harness has a room and each chat has a character. Confirmed handoffs can trigger
-a meeting in the scene.
+A new delivery on the same task and route moves already reviewed receipts to history. All original records remain available under document handoffs. A newer delivery cannot approve an older one. Copy the short reference if shell paths do not survive text input. Use it only in the verified shared project and original conversation.
+
+## Document handoffs
+
+Use a [pinned document](../../skills/byte-do/references/document-handoff.md) for
+a handoff on a shared filesystem. The dashboard can copy the pickup command.
+Send it once through the authorized channel. A receiver claims the work and
+returns a separate file. The sender checks the evidence before recording a
+decision. Open a reference to verify its digest and view it as plain text.
+These cooperative records neither wake an idle client nor authenticate it.
+Run `node tests/handoff-bench.mjs` here to measure local file notifications
+and snapshots without model calls.
+
+Optional [session profiles](../../skills/byte-do/references/program.md) show
+a fixed model, effort levels and the last dated host observation. Prepared,
+on-demand and future roles do not count as active. The board does not send
+requests or change models.
 
 ## Run
 
@@ -27,6 +38,8 @@ Pin a project directory, use a different port, or disable native catalog discove
 ```bash
 bash scripts/workbench.sh --project /absolute/path/to/project --port 4317
 bash scripts/workbench.sh --no-discovery --project /absolute/path/to/project
+# Discover sessions in configured and pinned projects only
+bash scripts/workbench.sh --no-project-discovery --project /absolute/path/to/project
 ```
 
 Or run an isolated example office without reading real client databases:
@@ -40,51 +53,13 @@ npm run demo
 The server binds only to `127.0.0.1`. Keep the process running while using the
 workbench; Ctrl+C stops it. It does not install a background service or scheduler.
 
-## What you can see
+## Optional compute panel
 
-Characters follow a local state machine and grid-based pathfinding:
+Pass `--compute-config /absolute/path/compute.json` at launch. Keep this owner-only regular file (mode 600) outside the checkout. Supply an absolute `project` path and at least one of `ssh.host` (a previously trusted SSH host) and `colab` (an absolute CLI path). Optional `ssh.key` and `ssh.socket` are absolute local paths. Keep secrets out of this file. Optional `receipts` entries pair a project-relative `folder` with a display `label`.
 
-| Recorded state | Scene behavior |
-| --- | --- |
-| Working | Walk to the assigned desk, type and review notes. |
-| Idle or current task finished | Read, water plants, get coffee, look out of a window or stroll. |
-| Waiting for a long job | Alternate between the desk and break area; a supervisor visits experiment equipment. |
-| Newly confirmed cross-chat handoff | Both characters walk to the shared table, exchange a file, talk, then return. |
-| Failure or input required | Return to the desk with an attention marker; this interrupts cosmetic handoff activity. |
-| Unknown or stale | Wait for synchronization and consult the noticeboard, with a question marker. This is not evidence of native idleness. |
+A location such as `runs/worker*/monitor` follows up to 48 recently updated receipt folders for that worker. Only one prefix wildcard is supported, immediately before the final directory. Overlapping paths are counted once.
 
-Movement is a visualization of saved state, not a native client execution probe.
-It does not send agent messages, inspect processes, call a model or advance real
-workflows. Opening a character's details preserves the original evidence limits.
-
-Drag to pan, scroll or use +/− to zoom, select **全景** to fit, and **⛶** for full
-screen. Characters and the noticeboard are clickable. **暂停动作** freezes scene
-motion while state synchronization continues; **1×/2× 生活** changes scene speed.
-**名册** provides keyboard-accessible character selection. Rooms page through six
-characters at a time; additional harnesses have additional floors.
-
-The clearly labeled example office automatically plays five synthetic scenes,
-about 22 seconds each. Its story can be paused or advanced manually; real projects
-only react to source updates.
-
-| View | Source and meaning |
-| --- | --- |
-| Project map | Explicitly pinned directories and local Codex/Zcode catalog metadata. A project must be selected; no implicit first project. |
-| Harness zones and desks | Codex, Zcode and Antigravity titles, IDs, model metadata when provided, and parent-child relationships. Any harness with exact Bridge bindings also appears. |
-| Collaboration | Bridge tasks, delivery receipts, native observation records, results, verification and main-chat continuation. |
-| Project noticeboard | Saved Byte workflow step, iteration, acceptance checklist and next action. Checklist entries are recorded claims, not freshly reverified scientific results. |
-| Experiment equipment | Registered run identity, PID, supervision configuration and scheduled check time. A stored PID is not a live process probe. |
-| Evidence | Registered task artifacts; checked against SHA-256 and confined to the selected project before being served. |
-
-Select a desk for details. Search chats, filter registered desks or tasks needing
-attention, copy a chat ID, and follow a Codex deep link when supported by the
-client. Other harnesses get a copyable ID; the workbench does not guess their URLs.
-
-State is reread every **2.5 seconds** and streamed to the selected office through
-SSE. This updates the dashboard without querying a language model. The animated
-example demonstrates handoff → supervision → input → verification → continuation;
-it is always labeled as synthetic. Newly confirmed deliveries trigger a meeting
-once. Initial historical receipts do not replay past collaboration.
+GPU readings are host-wide. Colab reports account totals. Check timestamps and individual job receipts for actual execution. The panel is read-only. Project updates stream via SSE.
 
 ## Task desk and project recall
 
@@ -173,26 +148,7 @@ CHROME_BIN=/absolute/path/to/chromium node tests/browser-smoke.mjs \
   --output /absolute/path/to/local-test-results
 ```
 
-Tests cover exact project isolation, read-only database preservation, expired
-identities, distinct runtime generations, stale native observations, terminal
-task precedence, workflow loops, artifact confinement/hash checks, origin/Host
-checks, and SSE updates. The browser check exercises real SQLite → SSE → DOM
-updates, demo progression, search, details, script-safe text rendering and a
-390px viewport. Game tests cover door/furniture pathfinding, autonomous leisure,
-work and attention states, meetings and return paths, queued handoff deduplication,
-pause and project switches. Browser checks observe changing character coordinates,
-click the actual canvas character, and watch a real scene meeting after a new
-fixture receipt. Tests use disposable databases and do not modify live tasks.
-
-Implementation: `server.mjs` provides the loopback API, `lib/` projects existing
-state, `public/office-model.js` implements behavior and navigation, and
-`public/office-game.js` renders the world, characters, camera and interactions. No
-Bridge runtime source or ownership protocol is replaced.
-
-The full roster uses current client display names, prioritizes main chats and
-locates any loaded chat across floors/pages. Search by name or native ID; selecting
-a result brings its character into view and opens details. Six desks per room
-remain a map capacity, not the total conversation count.
+The browser check covers legacy links, desk selection, file verification, narrow screens and inline details. Add `--live` with the local workbench URL to test live readings. See `public/studio.js` and `public/studio-art.js` for the studio, and `lib/compute.mjs` and `public/compute.js` for read-only compute telemetry.
 
 ## Display registration, plans and collaboration
 
@@ -200,12 +156,7 @@ Live projects now show only explicitly registered chats. Use **登记展示会�
 select participants, or uncheck them to remove them from display. Catalog discovery
 is only a candidate picker; it grants no execution permissions.
 
-The overview, board, members, graph and Pixel Office use the same project and
-registered sessions. On the graph, solid edges represent actual Bridge task
-records, dashed edges represent saved collaboration plans, and dotted edges
-represent unambiguous parent-child relationships from the session catalog. A collaboration
-thread shows explicitly linked plans and Bridge task IDs. Other Bridge tasks
-are grouped by their recorded source chat.
+Document endpoints do not automatically become registered desks. Plans, handoff decisions and job receipts have separate sources.
 
 The task board records objectives, solutions, steps and acceptance criteria. Done
 steps require evidence references. Progress is a count of recorded completed steps,

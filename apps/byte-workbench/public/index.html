@@ -7,11 +7,11 @@
     <title>Byte 工作台</title>
     <link rel="icon" href="favicon.svg" />
     <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="game.css" />
     <link rel="stylesheet" href="worklog.css" />
     <link rel="stylesheet" href="mission.css" />
     <link rel="stylesheet" href="collaboration.css" />
-    <link rel="stylesheet" href="neural-swarm.css" />
+    <link rel="stylesheet" href="studio.css" />
+    <link rel="stylesheet" href="todos.css" />
   </head>
   <body>
     <div class="app">
@@ -23,9 +23,6 @@
         <input id="project-search" type="search" aria-label="搜索项目" placeholder="搜索项目" />
         <div id="projects" class="projects"></div>
         <button id="add-project" class="quiet">＋ 登记项目目录</button>
-        <div class="sidebar-bottom">
-          <button id="demo" class="demo-entry">示例办公室 <span aria-hidden="true">↗</span></button>
-        </div>
       </aside>
       <div class="workspace">
         <header class="topbar">
@@ -38,8 +35,8 @@
             ><button
               id="sound"
               class="icon-btn"
-              aria-label="暂停或继续办公室人物的动作"
-              title="暂停或继续场景生活，仍继续同步任务记录"
+              hidden
+              aria-label="已停用像素动画"
             >
               ◈ 动画</button
             ><button id="refresh" class="icon-btn" title="重新读取状态">
@@ -50,7 +47,6 @@
         <main id="welcome" class="welcome">
           <h1>选择项目</h1>
           <p>从项目列表打开协作工作台。</p>
-          <button id="welcome-demo" class="primary">打开示例办公室 →</button>
         </main>
         <main id="office" hidden>
           <section class="office-title">
@@ -62,13 +58,15 @@
               </div>
             </div>
             <div class="wb-title-actions">
+              <button id="todos-jump" class="wb-action">项目待办 <span id="todos-badge" hidden></span></button>
               <button id="recall-toggle" class="wb-action">项目记忆</button>
-              <button id="runs-toggle" class="wb-action">实验设备</button>
-              <button id="events-toggle" class="wb-action">协作记录</button>
+              <button id="goal-board" class="wb-action">项目目标</button>
+              <button id="attention-stat" class="wb-action" hidden>待处理 <span id="attention-count"></span></button>
+              <div id="coordination-nav"></div>
             </div>
           </section>
           <div id="demo-banner" class="demo-banner" hidden>
-            <span>示例办公室 · 模拟数据</span>
+            <span>示例项目 · 模拟数据</span>
             <div>
               <button id="demo-play" title="仅推进虚构演示剧情，不推进真实任务">
                 Ⅱ 暂停剧情</button
@@ -76,92 +74,32 @@
             </div>
           </div>
           <div id="warnings" class="warnings"></div>
-          <div id="coordination-nav"></div>
           <div id="mission-root"></div>
           <div class="office-body">
             <div class="office-main">
-              <section id="wb-overview"></section>
-              <section id="wb-board" hidden><div id="todo-root"></div></section>
-              <section id="wb-members" hidden></section>
-              <section id="wb-graph" hidden></section>
-              <section id="wb-office" hidden>
-                <section class="summary">
-                  <button id="goal-board" class="goal-board">
-                    <span class="board-icon">▤</span>
-                    <div>
-                      <small>项目公告板</small><strong id="goal"></strong
-                      ><span id="stage"></span>
-                    </div>
-                    <span class="board-arrow">↗</span>
-                  </button>
-                  <div class="stat">
-                    <small>对话工位</small><strong id="session-count">0</strong
-                    ><span id="connected-count">未接入 Bridge</span>
-                  </div>
-                  <button id="attention-stat" class="stat">
-                    <small>需要关注</small><strong id="attention-count">0</strong
-                    ><span>异常 · 输入 · 核验</span>
-                  </button>
-                  <div class="stat">
-                    <small>任务核验</small><strong id="verified-count">—</strong
-                    ><span id="verified-caption">按任务记录统计</span>
-                  </div>
-                </section>
-                <div class="room-toolbar">
-                  <div class="tabs" role="group" aria-label="工位筛选">
-                    <button data-filter="all" class="active">所有工位</button
-                    ><button data-filter="connected">已接入</button
-                    ><button data-filter="attention">需要关注</button>
-                  </div>
-                </div>
-                <details id="roster-panel" class="support-panel full-roster">
-                  <summary>全部对话 <span id="roster-count"></span> · 点击定位到工位</summary>
-                  <p class="small">包含其他页、其他楼层及子代理；名称与客户端同步。</p>
-                  <div id="all-sessions"></div>
-                </details>
-                <section class="game-shell" aria-label="可以行走的二维像素办公室">
-                  <div class="game-topline">
-                    <div class="floor-switch">
-                      <button id="floor-prev" aria-label="上一层">‹</button
-                      ><span id="floor-label">1F</span
-                      ><button id="floor-next" aria-label="下一层">›</button>
-                    </div>
-                    <span class="scene-weather">☀ 晴天 · 办公室营业中</span
-                    ><button id="fullscreen" aria-label="全屏查看办公室">
-                      ⛶
-                    </button>
-                  </div>
-                  <div id="rooms" class="game-viewport"></div>
-                  <div class="game-tools">
-                    <span id="scene-count"></span>
-                    <div id="room-pages"></div>
-                    <div class="camera-tools">
-                      <button id="roster-toggle">☷ 名册</button
-                      ><button id="names-toggle" aria-pressed="true">名字</button
-                      ><button id="scene-speed">1× 生活</button
-                      ><button id="zoom-out" aria-label="缩小场景">−</button
-                      ><button id="fit-scene">全景</button
-                      ><button id="zoom-in" aria-label="放大场景">＋</button>
-                    </div>
-                  </div>
-                  <div class="game-story">
-                    <span class="story-seed">✦</span>
-                    <p id="scene-caption" aria-live="polite"></p>
-                    <span>点击人物 · 拖动画面 · 滚轮缩放</span>
-                  </div>
-                </section>
-                <div class="behavior-key">
-                  <span>▦ 工作：回工位</span><span>♧ 茶歇：浇花、阅读、咖啡</span
-                  ><span>↔ 协作：走到长桌交接</span><span>! 需要关注</span
-                  ><span>? 状态待同步</span>
-                </div>
-              </section>
+              <section id="wb-studio" aria-label="实时协作总览"></section>
+              <details id="todos-detail" class="support-panel" open>
+                <summary>项目待办（跨对话 / 跨 Harness） <span id="todos-total"></span></summary>
+                <section id="wb-todos" aria-label="项目待办清单"></section>
+              </details>
+              <details id="docs-detail" class="support-panel">
+                <summary>交接档案 <span id="docs-total"></span></summary>
+                <section id="wb-handoffs"></section>
+              </details>
+              <details id="tasks-detail" class="support-panel">
+                <summary>任务与证据 <span id="tasks-total"></span></summary>
+                <section id="wb-board"><div id="todo-root"></div></section>
+              </details>
+              <details id="people-detail" class="support-panel">
+                <summary>会话名册 <span id="people-total"></span></summary>
+                <section id="wb-members"></section>
+              </details>
               <div id="worklog-root"></div>
               <details id="equipment-panel" class="support-panel">
-                <summary>▣ 实验设备与监督记录</summary>
+                <summary>▣ 作业与监督记录</summary>
                 <section class="equipment">
                   <div class="section-head">
-                    <h2><span>♧</span> 实验设备区</h2>
+                    <h2><span>♧</span> 作业区</h2>
                     <span>进程与对话分开记录</span>
                   </div>
                   <div id="runs"></div>

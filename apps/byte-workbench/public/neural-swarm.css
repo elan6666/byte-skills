@@ -643,3 +643,6 @@
   color: #e2e8f0;
   backdrop-filter: blur(14px);
 }
+.ns-jelly-title,.ns-jelly-sub,.ns-core-title,.ns-legend-left {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.ns-legend-list {max-height:32vh;overflow-y:auto}
+.ns-branch-node:disabled {cursor:default}
