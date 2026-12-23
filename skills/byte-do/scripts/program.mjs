@@ -26,7 +26,10 @@ function scanLane(root,lead,lane) {
   const base={id,owner,title,handoff,dir};
   try {
     const h=readRecord(root,handoff);
-    required(h.from===lead && h.to===owner && h.requestSha256===lane.requestSha256);
+    // A lead change does not rewrite the issuer of an immutable request.
+    const issuer=lane.handoffFrom===undefined ? lead : lane.handoffFrom;
+    required(typeof issuer==='string' && endpoint.test(issuer) && issuer!==owner
+      && h.from===issuer && h.to===owner && h.requestSha256===lane.requestSha256);
     required(sha(bytes(root,h.brief.path))===h.brief.sha256);
     if (h.result) required(sha(bytes(root,h.result.path))===h.result.sha256);
     const eventsDir=dir+'/events', receiptsDir=dir+'/receipts';

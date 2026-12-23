@@ -76,6 +76,28 @@ function fixture(t){
   save();
   return {root,write,p,save};
 }
+test('lead transfer preserves verified original claims and moves only event authority',t=>{
+  const {root,p,write,save}=fixture(t);
+  const old=p.lead;
+  p.lead='gamma:app:next';
+  save();
+  assert.equal(readProgram(root).invalid.length,2);
+  for(const l of p.lanes) l.handoffFrom=old;
+  save();
+  write('work/a/events/result.md','evidence');
+  const live=readProgram(root);
+  assert.deepEqual(live.lanes.map(l=>l.claim),['claimed','claimed']);
+  const opts={lane:'a',id:'result',hash:live.unhandled[0].sha256,decision:'checked'};
+  assert.throws(()=>acknowledge(root,{...opts,session:old}));
+  assert.equal(acknowledge(root,{...opts,session:p.lead}).state,'handled');
+  p.lanes[0].handoffFrom='alpha:app:wrong';
+  save();
+  assert.equal(readProgram(root).invalid.length,1);
+  p.lanes[0].handoffFrom=old;
+  p.lanes[0].requestSha256='a'.repeat(64);
+  save();
+  assert.equal(readProgram(root).invalid.length,1);
+});
 test('incomplete drafts never trigger review, publication binds a complete snapshot', {timeout:4000}, async t=>{
   const {root,p,write}=fixture(t);
   const ready=waitProgram(root);

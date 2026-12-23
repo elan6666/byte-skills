@@ -12,6 +12,11 @@ has a designated owner, an original handoff and its own directory. For example
 ```
 
 Store this in `.byte-os/program.json`. Set status to active, paused or complete.
+When the user changes the lead, preserve ongoing lanes and their claims by
+setting each existing lane's `handoffFrom` to its verified original issuer.
+Without this field the current lead must have issued the request. Keep the
+original owner and hash unchanged. Only the current lead can acknowledge
+events. New requests use the new lead by default.
 Put stop conditions, scope, external dependency ownership and recovery
 instructions in the policy file. Recheck user instructions and live work
 before acting. Changing owners requires a verified handoff. The files prove
