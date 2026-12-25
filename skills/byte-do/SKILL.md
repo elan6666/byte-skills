@@ -37,6 +37,10 @@ task ID. Confirm actual intake and continuation separately from delivery.
 
 ## Across sessions or harnesses
 
+For an authorized discussion in an enabled Byte room, use the original App's
+`byte_rooms` MCP tools. Read only the selected topic. A mention or summary
+grants no task authority and cannot establish that a peer woke up.
+
 Prefer a short direct request for trivial work. For resumable or evidence-heavy
 work on a shared checkout, use a [document handoff](references/document-handoff.md).
 Send one pinned reference through the authorized route. Pass `--surface app` or

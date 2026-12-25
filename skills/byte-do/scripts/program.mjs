@@ -117,7 +117,8 @@ function profiles(raw, owners) {
   });
 }
 
-export function readProgram(root) {
+// Lightweight project identity and pause checks. No event directories, claims or receipts.
+export function readProgramConfig(root) {
   const data=optional(()=>bytes(root,'.byte-os/program.json',65536));
   if (!data) return null;
   const raw=JSON.parse(data);
@@ -133,6 +134,15 @@ export function readProgram(root) {
       &&/^[a-f0-9]{64}$/.test(l.requestSha256) && !l.dir.split('/').some(s=>s.startsWith('.')));
   }
   for (const k of ['id','handoff','dir'])required(new Set(lanes.map(l=>l[k])).size===lanes.length);
+  const paused=optional(()=>lstatSync(join(folder(root,'.byte-os/coordination'),'paused.flag')));
+  return {raw,revision:sha(data),status:paused?'paused':status};
+}
+
+export function readProgram(root) {
+  const config=readProgramConfig(root);
+  if (!config) return null;
+  const {raw,revision,status}=config;
+  const {version,objective,lead,policy,lanes}=raw;
   const rows=lanes.map(l=>scanLane(root,lead,l));
   const pausedLanes=Array.isArray(raw.pausedLanes)
     ? raw.pausedLanes.filter(l=>l&&typeof l==='object'&&typeof l.id==='string'&&endpoint.test(l.owner||''))
@@ -140,7 +150,6 @@ export function readProgram(root) {
     : [];
   const unhandled=rows.flatMap(l=>l.events.filter(e=>e.state!=='handled').map(e=>({...e,lane:l.id})));
   const invalid=rows.filter(l=>l.claim==='invalid').map(l=>l.id);
-  const paused=optional(()=>lstatSync(join(folder(root,'.byte-os/coordination'),'paused.flag')));
   const meta={
     leadTitle:typeof raw.leadTitle==='string'&&raw.leadTitle.trim()?raw.leadTitle.trim():null,
     collaborationMode:typeof raw.collaborationMode==='string'&&raw.collaborationMode.trim()?raw.collaborationMode.trim():null,
@@ -149,7 +158,7 @@ export function readProgram(root) {
     quotaBalancing:parseQuotaBalancing(raw.quotaBalancing),
     sessionProfiles:profiles(raw,new Set([lead,...rows.map(l=>l.owner),...pausedLanes.map(l=>l.owner)])),
   };
-  return {version,revision:sha(data),status:paused?'paused':status,objective,lead,policy,
+  return {version,revision,status,objective,lead,policy,
     ...meta,lanes:rows,pausedLanes,unhandled,invalid};
 }
 

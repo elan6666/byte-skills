@@ -6,6 +6,12 @@
 
 同一任务、发起端和接收端出现后续交接时，已经审阅的前一版转入历史。全部原记录保留在文档交接中。新版本不会替旧版本通过审阅。输入法容易丢失路径时，可复制带完整散列的短交接，在已核实的共享项目和原会话中使用。
 
+## 可选研讨室
+
+[Byte 桌面版](../byte-desktop/README.zh-CN.md)可直接选择项目，查看会话与研讨室，并用 ⌘K 查找工作流。
+
+[Byte 研讨室](docs/rooms.zh-CN.md)支持两人和全组讨论。Codex App 与 Antigravity App 通过 HTTP MCP 取消息、点名和回复。默认关闭，不自动唤醒或改变待办。
+
 ## 文档交接
 
 两端共享一个本地目录时，可用 [Byte Do 文档交接](../../skills/byte-do/references/document-handoff.md) 传递可复核的任务。

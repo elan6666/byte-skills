@@ -162,17 +162,14 @@ try {
   const uniqueFloor="!document.querySelector('.wb-tabs,#wb-office,#wb-overview,#wb-graph,#demo') && document.querySelectorAll('#wb-studio:not([hidden])').length===1";
   const desktop=()=>call("Emulation.setDeviceMetricsOverride",{width:1520,height:1060,deviceScaleFactor:1,mobile:false});
   const mobile=()=>call("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  const fits="document.documentElement.scrollWidth<=window.innerWidth && document.querySelector('.px-main').getBoundingClientRect().right<=window.innerWidth+1";
+  const fits="document.documentElement.scrollWidth<=window.innerWidth+1";
   await go(base+'/?project=demo-office');
-  await until("!!document.querySelector('.px-room')","single demo floor");
+  await until("!!document.querySelector('#wb-studio .clean-hero') && !!document.querySelector('#wb-studio .clean-card')","clean demo studio");
   assert(await evaluate(uniqueFloor));
-  assert(await evaluate("document.querySelector('.px-power').hidden"));
-  await evaluate("document.querySelector('#sound').click()");
-  assert(await evaluate("document.body.classList.contains('reduced')"));
-  await evaluate("document.querySelector('#sound').click()");
-  await evaluate("document.querySelector('.px-room').click()");
+  assert(await evaluate("document.querySelector('.clean-compute-wrap')?.hidden !== false || !document.querySelector('.power-gpu')"));
+  await evaluate("document.querySelector('#wb-studio .clean-card-actions button').click()");
   await until("!document.querySelector('#inspector').classList.contains('closed')","member details");
-  checks.push("One floor, reduced motion, no real telemetry in demo and clickable desk details");
+  checks.push("Clean demo studio, no real telemetry in demo and clickable member details");
   const projects = await (await fetch(base + "/api/projects")).json(),
     id = projects.projects.find((p) => p.root === f.root).id;
   await go(base + "/?project=" + id);
@@ -264,7 +261,7 @@ try {
     editor.querySelector('button').click();})()`);
   await until("document.querySelector('.mission-editor').hidden", "collaboration saved");
   await evaluate("document.querySelector('#people-detail summary').click()");
-  await until("document.querySelector('.px-coop')?.textContent.includes('验证小组')","collaboration record in roster");
+  await until("document.querySelector('#wb-members')?.textContent.includes('验证小组')","collaboration record in roster");
   assert(await evaluate(uniqueFloor));
   checks.push("Planned groups and execution evidence on one page");
   await mobile();

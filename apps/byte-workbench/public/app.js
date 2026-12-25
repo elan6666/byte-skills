@@ -1,3 +1,4 @@
+import { mountRooms } from "./rooms.js";
 import { drawAgent, drawMachine } from "./art.js";
 import { mountWorklog } from "./worklog.js";
 import { mountMission } from "./mission.js";
@@ -193,9 +194,14 @@ function showInspector() {
   const node = $("#inspector");
   node.classList.remove("closed");
 }
+const rooms = mountRooms(api);
+document.addEventListener("byte-todos-changed", (e) => {
+  if (e.detail?.project?.id === selected) applySnapshot(e.detail);
+});
 function loadProjects() {
   return api("/api/projects").then((data) => {
     projects = data.projects;
+    rooms.configure(data.roomsProject);
     $("#add-project").hidden = data.mode === "demo";
     $("#project-count").textContent = projects.length;
     renderProjects();
@@ -242,6 +248,7 @@ function renderProjects() {
 }
 async function selectProject(id) {
   const version = ++selectionVersion;
+  rooms.clear();
   worklog.clear();
   mission.clear();
   todosPanel.clear();
@@ -268,9 +275,12 @@ async function selectProject(id) {
     url.searchParams.delete("view");
     history.replaceState(null, "", url);
     source = new EventSource("/api/events?project=" + encodeURIComponent(id));
+    rooms.select(id);
+    source.addEventListener("rooms", () => { if (version === selectionVersion) rooms.refresh(); });
     source.addEventListener("snapshot", (e) => {
       if (version !== selectionVersion) return;
       applySnapshot(JSON.parse(e.data));
+      if (!data.demo) rooms.refresh();
       streamState(data.demo ? "示例连接" : "本地状态已同步", true);
     });
     source.addEventListener("unavailable", () => {
@@ -314,6 +324,8 @@ function applySnapshot(data) {
   $("#attention-count").textContent = data.counts.needsAttention;
   $("#attention-stat").hidden = !data.counts.needsAttention;
   coordination.update(data);
+  if (document.documentElement.hasAttribute("data-byte-desktop"))
+    document.dispatchEvent(new CustomEvent("byte-snapshot", { detail: data }));
   renderRuns();
   renderEvents();
   renderDetails();

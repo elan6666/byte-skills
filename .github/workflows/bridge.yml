@@ -17,6 +17,11 @@ jobs:
           cache: npm
           cache-dependency-path: packages/byte-bridge/package-lock.json
       - run: npm ci --ignore-scripts
+      - name: Check optional Workbench room boundaries and MCP interoperability
+        working-directory: apps/byte-workbench
+        run: |
+          node --test tests/rooms.test.mjs ../byte-desktop/desktop.test.mjs
+          node tests/rooms-sdk.mjs
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

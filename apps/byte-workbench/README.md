@@ -6,6 +6,10 @@ One pixel studio per project, including legacy view links. Select a desk for rec
 
 A new delivery on the same task and route moves already reviewed receipts to history. All original records remain available under document handoffs. A newer delivery cannot approve an older one. Copy the short reference if shell paths do not survive text input. Use it only in the verified shared project and original conversation.
 
+## Optional discussion rooms
+
+[Byte Rooms](docs/rooms.zh-CN.md) lets existing Codex and Antigravity app conversations discuss a topic over HTTP MCP. The host can choose two or more participants and record minutes. Rooms are opt-in and never launch agents or change task status.
+
 ## Document handoffs
 
 Use a [pinned document](../../skills/byte-do/references/document-handoff.md) for

@@ -1,3 +1,4 @@
+import { createRooms } from "./lib/rooms/service.mjs";
 import { makeCompute, readComputeConfig } from "./lib/compute.mjs";
 import http from "node:http";
 import { readFileSync, statSync, existsSync, realpathSync } from "node:fs";
@@ -32,12 +33,23 @@ export function createWorkbench({
   demoOnly = false,
   interval = 2500,
   computeConfig = null,
+  rooms = false,
+  desktop = null,
+  wakeTtlMs,
 } = {}) {
   const native = new NativeCatalog({ home, enabled: discover && !demoOnly }),
     catalog = new ProjectCatalog(discoverProjects ? native : { projects: () => [] }, { config, roots });
   const compute = makeCompute(demoOnly ? null : computeConfig);
   let demoStep = 0;
   const clients = new Set();
+  if (rooms && (roots.length !== 1 || demoOnly))
+    throw Error("启用真实研讨室需要指定一个项目目录");
+  const discussions = createRooms({
+    root: rooms ? roots[0] : null, home: desktop?.dataHome ?? native.home, send, desktop: !!desktop, wakeTtlMs,
+    notify(id) {
+      for (const c of clients) if (c.id === id) c.res.write("event: rooms\ndata: {}\n\n");
+    },
+  });
   let tick;
   const snapshot = (id) => {
     if (demoOnly && id !== demoProject.id)
@@ -62,9 +74,15 @@ export function createWorkbench({
     );
     const port = server.address()?.port,
       hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+    // A local open.html link may navigate to the static shell only. All
+    // API requests still require the normal same-origin checks.
+    const landing = req.method === "GET" && req.headers["sec-fetch-mode"] === "navigate" &&
+      req.headers["sec-fetch-dest"] === "document" && req.headers["sec-fetch-user"] === "?1" &&
+      ((rooms && req.url === "/?project=" + discussions.project) ||
+        (demoOnly && req.url === "/?project=" + demoProject.id));
     if (
       !hosts.includes(req.headers.host) ||
-      req.headers["sec-fetch-site"] === "cross-site"
+      (req.headers["sec-fetch-site"] === "cross-site" && !landing)
     )
       return send(res, 403, { error: "仅允许本机同源访问" });
     if (
@@ -75,12 +93,24 @@ export function createWorkbench({
     )
       return send(res, 403, { error: "来源不匹配" });
     const url = new URL(req.url, `http://${req.headers.host}`);
+    // A desktop instance accepts UI requests only from its private WebView.
+    // The two MCP clients have their own authentication and room checks.
+    if (desktop && !url.pathname.startsWith("/mcp/rooms/")) {
+      const cookies = (req.headers.cookie || "").split(/;\s*/);
+      if (!desktop.secret || !cookies.includes("byteDesktop=" + desktop.secret))
+        return send(res, 403, { error: "请在 Byte 窗口中打开" });
+      if (req.method === "POST" && url.pathname === "/api/projects")
+        return send(res, 403, { error: "请用 Mac 文件选择器打开项目" });
+    }
     const id = url.searchParams.get("project");
     try {
+      if (url.pathname === "/api/rooms" || url.pathname.startsWith("/mcp/rooms/"))
+        return await discussions.handle(url, req, res);
       if (req.method === "GET" && url.pathname === "/api/projects")
         return send(res, 200, {
           projects: demoOnly ? [demoProject] : catalog.list(),
           demoProject,
+          roomsProject: discussions.project,
           mode: demoOnly ? "demo" : "live",
         });
       if (req.method === "POST" && url.pathname === "/api/projects") {
@@ -272,6 +302,7 @@ export function createWorkbench({
     }
   });
   server.on("listening", () => {
+    discussions.publish(server.address().port);
     tick = setInterval(() => {
       // One coherent read per project per tick, regardless of how many tabs are open.
       const snapshots = new Map();
@@ -292,8 +323,9 @@ export function createWorkbench({
     }, interval);
     tick.unref();
   });
-  server.on("close", () => clearInterval(tick));
+  server.on("close", () => { clearInterval(tick); discussions.close(); });
   server.closeWorkbench = () => {
+    discussions.shutdown();
     for (const c of clients) c.res.end();
     clients.clear();
     return new Promise((resolve) => server.close(resolve));
@@ -307,7 +339,7 @@ if (
   const args = process.argv.slice(2);
   if (args.includes("--help")) {
     console.log(
-      "Byte Workbench\nnode server.mjs [--port 4317] [--compute-config /path/private.json] [--project /absolute/project] [--config /path/projects.json] [--no-discovery|--no-project-discovery] [--demo]\n原生状态只读；展示与任务方案写所选项目的.byte-os/workboard.json。绑定127.0.0.1。",
+      "Byte Workbench\nnode server.mjs [--port 4317] [--compute-config /path/private.json] [--project /absolute/project [--rooms]] [--config /path/projects.json] [--no-discovery|--no-project-discovery] [--demo]\n原生状态只读；展示与任务方案写所选项目的.byte-os/workboard.json。绑定127.0.0.1。",
     );
     process.exit(0);
   }
@@ -327,6 +359,7 @@ if (
     discover: !args.includes("--no-discovery"),
     discoverProjects: !args.includes("--no-project-discovery"),
     demoOnly: args.includes("--demo"),
+    rooms: args.includes("--rooms"),
   });
   server.on("error", (e) => {
     console.error("Byte Workbench:", e.message);

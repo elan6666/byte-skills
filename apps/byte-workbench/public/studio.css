@@ -1,17 +1,17 @@
-/* Clean modern dashboard style (replaces legacy pixel-art studio). */
+/* Clean modern dashboard style (aligned with Antigravity dark graphite palette). */
 .app:has(#wb-studio:not([hidden])) {
-  --wb-background: #0d1117;
-  --wb-panel: #151b23;
-  --wb-rail: #10151d;
-  --wb-line: #273142;
-  --wb-raised: #1c2432;
-  --wb-accent: #58a6ff;
-  --ink: #eef2f8;
-  --muted: #93a1b8;
+  --wb-background: #14171d;
+  --wb-panel: #1a1e26;
+  --wb-rail: #111318;
+  --wb-line: rgba(255, 255, 255, 0.07);
+  --wb-raised: #20252f;
+  --wb-accent: #7aa2ff;
+  --ink: #eceff4;
+  --muted: #9aa3b2;
 }
 
 .app:has(#wb-studio:not([hidden])) .workspace {
-  background: #0d1117;
+  background: #14171d;
 }
 
 #wb-studio {
