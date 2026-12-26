@@ -443,8 +443,13 @@ def close_seminar(
     return {"ok": True, "roomId": room_id, "closed": True, "syncedDbs": synced_dbs}
 
 
-def _recent_lane_events(root: Path, prog: dict[str, Any], max_age_hours: float = 18.0) -> list[dict[str, Any]]:
-    cutoff = time.time() - max_age_hours * 3600.0
+def _recent_lane_events(
+    root: Path,
+    prog: dict[str, Any],
+    max_age_hours: float = 18.0,
+    since_ts: float = 0.0,
+) -> list[dict[str, Any]]:
+    cutoff = max(since_ts, time.time() - max_age_hours * 3600.0)
     out: list[dict[str, Any]] = []
     for lane in prog.get("lanes") or []:
         lid = str(lane.get("id") or "")
@@ -476,18 +481,41 @@ def _recent_lane_events(root: Path, prog: dict[str, Any], max_age_hours: float =
     return out
 
 
-def evaluate_triggers(root: Path, max_age_hours: float = 12.0) -> dict[str, Any]:
+def evaluate_triggers(root: Path, max_age_hours: float = 12.0, since_ts: float = 0.0) -> dict[str, Any]:
     """Zero-token event-driven detector for autonomous seminar triggers (never clock-based)."""
     roster = build_roster(root)
     prog = roster["program"]
     index = _load_index(root)
     handled_keys = {r.get("dedupeKey") for r in index["rooms"] if r.get("dedupeKey")}
+    handled_keys.update(index.get("dismissedKeys") or [])
+    covered_sources: set[str] = set()
+    for r in index["rooms"]:
+        rec_path = _seminar_dir(root) / f"{r.get('roomId')}.json"
+        if rec_path.is_file():
+            try:
+                rec = json.loads(rec_path.read_text(encoding="utf-8"))
+                covered_sources.update(rec.get("sourceEvents") or [])
+            except (OSError, ValueError):
+                pass
 
-    events = _recent_lane_events(root, prog, max_age_hours=max_age_hours)
+    events = _recent_lane_events(root, prog, max_age_hours=max_age_hours, since_ts=since_ts)
     triggers: list[dict[str, Any]] = []
+
+    def _pick_members(candidates: list[str]) -> list[str]:
+        picked: list[str] = []
+        seen_ids: set[str] = set()
+        for c in candidates:
+            if c in roster["aliases"]:
+                oid = roster["aliases"][c]
+                if oid not in seen_ids:
+                    seen_ids.add(oid)
+                    picked.append(roster["actors"][oid]["lane_id"])
+        return picked
 
     # 1. Explicit agent-initiated seminar requests (`SEMINAR_REQUEST:` or `needs_seminar: true`)
     for ev in events:
+        if ev["path"] in covered_sources:
+            continue
         m = re.search(r"(?:SEMINAR_REQUEST\s*[:：]\s*(.+)|needs_seminar\s*:\s*true)", ev["head"], re.IGNORECASE)
         if m:
             key = f"explicit:{ev['id']}"
@@ -499,29 +527,25 @@ def evaluate_triggers(root: Path, max_age_hours: float = 12.0) -> dict[str, Any]
                     "title": topic,
                     "sourceEvent": ev["path"],
                     "initiator": ev["lane"],
-                    "recommendedMembers": ["lead", ev["lane"]],
+                    "recommendedMembers": _pick_members(["lead", ev["lane"]]),
                     "reason": f"{ev['lane']} 在 {ev['id']} 中主动请求召开研讨",
                 })
 
     # 2. Statistical/method decision pivot in editor reviews (二选一 / 撤回保证 / 换向 / 立项)
     pivot_re = re.compile(r"(二选一|撤回.*保证|否决|换向|改道|收窄为开发描述|HOLD.*两件事|最短复签路径)")
     for ev in events:
-        if ev["lane"] != "editor":
+        if ev["lane"] != "editor" or ev["path"] in covered_sources:
             continue
         if pivot_re.search(ev["head"]):
             key = f"pivot:{ev['id']}"
             if key not in handled_keys:
-                is_t3 = bool(re.search(r"(课题\s*3|t3|v10\.0|stage0)", ev["head"], re.IGNORECASE))
-                is_t1 = bool(re.search(r"(课题\s*1|t1|v20\.0|state|scgpt)", ev["head"], re.IGNORECASE))
-                members = ["lead", "editor"]
+                is_t3 = bool(re.search(r"(课题\s*3|-t3-|v10\.0|stage0)", ev["head"] + " " + ev["id"], re.IGNORECASE))
+                is_t1 = bool(re.search(r"(课题\s*1|-t1-|v20\.0|state|scgpt)", ev["head"] + " " + ev["id"], re.IGNORECASE))
+                cands = ["lead", "editor"]
                 if is_t3:
-                    for cand in ("t3", "thinker8"):
-                        if cand in roster["aliases"]:
-                            members.append(cand)
+                    cands.extend(["t3", "t8", "thinker8"])
                 if is_t1:
-                    for cand in ("ag", "thinker7"):
-                        if cand in roster["aliases"]:
-                            members.append(cand)
+                    cands.extend(["ag", "t7", "thinker7"])
                 first_line = ev["head"].splitlines()[0].lstrip("# ").strip() if ev["head"] else ev["id"]
                 triggers.append({
                     "kind": "decision_pivot",
@@ -529,14 +553,14 @@ def evaluate_triggers(root: Path, max_age_hours: float = 12.0) -> dict[str, Any]
                     "title": f"拐点研讨 · {first_line[:68]}",
                     "sourceEvent": ev["path"],
                     "initiator": "lead",
-                    "recommendedMembers": members,
+                    "recommendedMembers": _pick_members(cands),
                     "reason": f"独立编辑 {ev['id']} 出现统计/方法边界重大拐点，需相关主力与搭档对齐路线",
                 })
 
     # 3. Repeated HOLD on same topic (>= 2 recent editor HOLDs on same track)
     topic_holds: dict[str, list[dict[str, Any]]] = {"t1": [], "t3": []}
     for ev in events:
-        if ev["lane"] != "editor":
+        if ev["lane"] != "editor" or ev["path"] in covered_sources:
             continue
         if "HOLD" in ev["head"]:
             if re.search(r"(课题\s*3|-t3-)", ev["head"] + " " + ev["id"], re.IGNORECASE):
@@ -548,41 +572,36 @@ def evaluate_triggers(root: Path, max_age_hours: float = 12.0) -> dict[str, Any]
             latest_pair = sorted([h["id"] for h in holds[:2]])
             key = f"repeated_hold:{tk}:{latest_pair[-1]}"
             if key not in handled_keys:
-                members = ["lead", "editor"] + (["ag", "thinker7"] if tk == "t1" else ["t3", "thinker8"])
-                members = [m for m in members if m in roster["aliases"]]
+                cands = ["lead", "editor"] + (["ag", "t7", "thinker7"] if tk == "t1" else ["t3", "t8", "thinker8"])
                 triggers.append({
                     "kind": "repeated_hold",
                     "dedupeKey": key,
                     "title": f"{'课题 1' if tk == 't1' else '课题 3'} 连续 HOLD 根因会诊 ({latest_pair[-1][:16]})",
                     "sourceEvent": holds[0]["path"],
                     "initiator": "lead",
-                    "recommendedMembers": members,
+                    "recommendedMembers": _pick_members(cands),
                     "reason": f"近期连续 {len(holds)} 轮审稿仍为 HOLD（最新 {holds[0]['id']}），触发双主力交叉会诊",
                 })
 
     # 4. Major sealed execution milestone (SEALED / 首折 / 封存)
     for ev in events:
-        if ev["lane"] == "editor":
+        if ev["lane"] == "editor" or ev["path"] in covered_sources:
             continue
         if re.search(r"(SEALED_FIRST_FOLD|首折.*封存|全绿完训封存|里程碑封存)", ev["head"]):
             key = f"milestone:{ev['id']}"
             if key not in handled_keys:
-                members = ["lead", ev["lane"], "editor"]
-                if ev["lane"] in ("thinker7", "ag"):
-                    for cand in ("ag", "thinker7"):
-                        if cand not in members and cand in roster["aliases"]:
-                            members.append(cand)
-                elif ev["lane"] in ("thinker8", "t3"):
-                    for cand in ("t3", "thinker8"):
-                        if cand not in members and cand in roster["aliases"]:
-                            members.append(cand)
+                cands = ["lead", ev["lane"], "editor"]
+                if ev["lane"] in ("t7", "thinker7", "ag"):
+                    cands.extend(["ag", "t7", "thinker7"])
+                elif ev["lane"] in ("t8", "thinker8", "t3"):
+                    cands.extend(["t3", "t8", "thinker8"])
                 triggers.append({
                     "kind": "milestone_handoff",
                     "dedupeKey": key,
                     "title": f"实卡里程碑协同研讨 · {ev['id']}",
                     "sourceEvent": ev["path"],
                     "initiator": ev["lane"],
-                    "recommendedMembers": members,
+                    "recommendedMembers": _pick_members(cands),
                     "reason": f"{ev['lane']} 完成重大实卡封存 {ev['id']}，触发后续全折/算力与并行线排期对齐",
                 })
 
@@ -627,6 +646,7 @@ def main() -> int:
     p_ev = sub.add_parser("evaluate", help="Evaluate zero-token event-driven seminar triggers")
     p_ev.add_argument("--project", default=".")
     p_ev.add_argument("--max-age-hours", type=float, default=12.0)
+    p_ev.add_argument("--since-ts", type=float, default=0.0, help="Only evaluate lane events newer than this epoch")
     p_ev.add_argument("--json", action="store_true")
 
     p_ls = sub.add_parser("list", help="List seminars")
@@ -661,7 +681,7 @@ def main() -> int:
     root = Path(args.project).resolve()
 
     if args.cmd == "evaluate":
-        out = evaluate_triggers(root, max_age_hours=args.max_age_hours)
+        out = evaluate_triggers(root, max_age_hours=args.max_age_hours, since_ts=args.since_ts)
     elif args.cmd == "list":
         out = list_seminars(root)
     elif args.cmd == "open":
