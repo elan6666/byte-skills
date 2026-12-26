@@ -371,23 +371,19 @@ function parseColabSessionsOutput(text) {
     ) {
       continue;
     }
-    const clean = line.replace(/[│┌┐└┘]/g, " ").replace(/\s+/g, " ").trim();
+    let clean = line.replace(/[│┌┐└┘]/g, " ").replace(/\s+/g, " ").trim();
+    clean = clean.replace(/^\[[^\]]+\]\s*/, "").trim();
     if (!clean || /^(ID|NAME|RUNTIME|SESSION)\b/i.test(clean)) continue;
-    if (/token|cookie|oauth|secret|bearer|password|https?:\/\//i.test(clean)) {
-      const stripped = clean.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
-      if (!stripped) continue;
-      sessions.push({
-        id: stripped.split(/\s+/)[0].slice(0, 32),
-        name: stripped.slice(0, 64),
-        gpuType: sanitizeGpuBadge(stripped),
-        status: "running",
-        source: "live_cli",
-      });
-      continue;
-    }
+    clean = clean.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+    if (!clean || /token|cookie|oauth|secret|bearer|password/i.test(clean)) continue;
+    const parts = clean.split("|").map((p) => p.trim()).filter(Boolean);
+    const sid = (parts[0] ? parts[0].split(/\s+/)[0] : clean.split(/\s+/)[0]).slice(0, 48);
+    const shapePart = parts.find((p) => /^Shape:/i.test(p));
+    const shape = shapePart ? shapePart.replace(/^Shape:\s*/i, "").trim() : "";
+    const displayName = shape ? `${sid} · ${shape}` : sid;
     sessions.push({
-      id: clean.split(/\s+/)[0].slice(0, 32),
-      name: clean.slice(0, 64),
+      id: sid,
+      name: displayName.slice(0, 64),
       gpuType: sanitizeGpuBadge(clean),
       status: "running",
       source: "live_cli",
