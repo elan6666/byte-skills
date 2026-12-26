@@ -337,7 +337,7 @@ def stop_all_sessions(cli_bin: str | None = None, dry_run: bool = False) -> dict
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    sub = ap.add_subparsers(dest="cmd")
+    sub = ap.add_subparsers(dest="subcmd")
 
     sub.add_parser("status", help="Headless query of colab usage and active sessions")
 
@@ -370,10 +370,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_stop.add_argument("--dry-run", action="store_true")
 
     args = ap.parse_args(argv)
-    if args.cmd == "status":
+    if args.subcmd == "status":
         print(json.dumps(probe_colab_status(), ensure_ascii=False, indent=2))
         return 0
-    if args.cmd == "plan-relay":
+    if args.subcmd == "plan-relay":
         shards = [s.strip() for s in args.shards.split(",") if s.strip()]
         out = build_relay_plan(
             shards=shards,
@@ -389,7 +389,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0
-    if args.cmd == "run-queue":
+    if args.subcmd == "run-queue":
         shards = [s.strip() for s in args.shards.split(",") if s.strip()]
         proj = Path(args.project).resolve() if args.project else None
         out = run_queue(
@@ -407,7 +407,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 2
-    if args.cmd == "stop-all":
+    if args.subcmd == "stop-all":
         out = stop_all_sessions(dry_run=args.dry_run)
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 2
