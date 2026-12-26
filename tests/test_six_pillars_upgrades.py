@@ -234,3 +234,29 @@ def test_frozen_harness_reference_is_synced():
     assert proc.returncode == 0, proc.stdout + proc.stderr
     for skill in ("byte-build", "byte-do", "byte-plan", "byte-research", "byte-review"):
         assert (ROOT / "skills" / skill / "references" / "frozen-eval-harness.md").read_bytes() == canonical
+
+
+def test_self_evolve_runtime_guards():
+    fh = _load("skills/byte-research/scripts/frozen_harness.py", "frozen_harness")
+
+    fh.assert_ordered_key_binding(["k1", "k2", "k3"], ["k1", "k2", "k3"], context="ok")
+    with pytest.raises(ValueError, match="mismatch"):
+        fh.assert_ordered_key_binding(["k1", "k2"], ["k2", "k1"], context="swap")
+
+    guard = fh.StepResidualGuard(1e-6)
+    guard.reset_step()
+    guard.record(3.6e-5, step=1, label="fwd")
+    guard.record(0.0, step=1, label="final")
+    assert guard.step_failed is True and guard.any_failed is True
+    assert guard.step_max == pytest.approx(3.6e-5)
+    guard.reset_step()
+    guard.record(1e-8, step=2, label="next")
+    assert guard.step_failed is False and guard.any_failed is True
+    with pytest.raises(ValueError, match="non-finite"):
+        guard.record(float("nan"), step=3, label="nan")
+
+    wguard = fh.WallClockMarginGuard(2700.0, margin_s=55.0)
+    assert wguard.remaining_s(2600.0) == pytest.approx(45.0)
+    assert wguard.should_stop(2644.0, projected_total_s=2400.0) is False
+    assert wguard.should_stop(2645.0, projected_total_s=2400.0) is True
+    assert wguard.should_stop(100.0, projected_total_s=2650.0) is True

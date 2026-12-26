@@ -383,3 +383,89 @@ def assert_normal_and_optimize_parity(
         "normal_sha256": sha256_bytes(r_norm.stdout),
         "optimize_sha256": sha256_bytes(r_opt.stdout),
     }
+
+
+def assert_ordered_key_binding(
+    expected_keys: Sequence[str],
+    observed_keys: Sequence[str],
+    context: str = "",
+) -> None:
+    """Reject missing, extra, duplicate, or reordered key/row bindings before split or compute."""
+    exp = [str(k) for k in expected_keys]
+    obs = [str(k) for k in observed_keys]
+    prefix = f"[{context}] " if context else ""
+    if len(set(exp)) != len(exp):
+        raise ValueError(f"{prefix}expected_keys contains duplicates")
+    if len(set(obs)) != len(obs):
+        raise ValueError(f"{prefix}observed_keys contains duplicates")
+    if len(exp) != len(obs):
+        raise ValueError(f"{prefix}ordered key count mismatch: expected {len(exp)}, got {len(obs)}")
+    for idx, (ek, ok) in enumerate(zip(exp, obs)):
+        if ek != ok:
+            raise ValueError(f"{prefix}ordered key mismatch at index {idx}: expected {ek!r}, got {ok!r}")
+
+
+class StepResidualGuard:
+    """Monotonic per-step residual tracker that never lets a later 0.0 mask an earlier violation."""
+
+    def __init__(self, max_threshold: float, *, require_finite: bool = True) -> None:
+        if not math.isfinite(max_threshold) or max_threshold <= 0.0:
+            raise ValueError(f"max_threshold must be positive finite, got {max_threshold}")
+        self.max_threshold = float(max_threshold)
+        self.require_finite = bool(require_finite)
+        self.step_calls = 0
+        self.step_max = 0.0
+        self.step_failed = False
+        self.global_max = 0.0
+        self.any_failed = False
+        self.first_failure: dict[str, Any] | None = None
+
+    def reset_step(self) -> None:
+        self.step_calls = 0
+        self.step_max = 0.0
+        self.step_failed = False
+
+    def record(self, residual: float, *, step: int | None = None, label: str = "") -> float:
+        self.step_calls += 1
+        val = float(residual)
+        if not math.isfinite(val):
+            self.step_failed = True
+            self.any_failed = True
+            if self.first_failure is None:
+                self.first_failure = {"step": step, "label": label, "reason": "NON_FINITE_RESIDUAL", "value": str(residual)}
+            if self.require_finite:
+                raise ValueError(f"non-finite residual at step={step} ({label}): {residual}")
+            return val
+        abs_val = abs(val)
+        self.step_max = max(self.step_max, abs_val)
+        self.global_max = max(self.global_max, abs_val)
+        if abs_val > self.max_threshold:
+            self.step_failed = True
+            self.any_failed = True
+            if self.first_failure is None:
+                self.first_failure = {
+                    "step": step,
+                    "label": label,
+                    "reason": "RESIDUAL_ABOVE_THRESHOLD",
+                    "value": abs_val,
+                    "threshold": self.max_threshold,
+                }
+        return abs_val
+
+
+class WallClockMarginGuard:
+    """Enforce honest early-abort projections and pre-deadline termination margins."""
+
+    def __init__(self, hard_limit_s: float, *, margin_s: float = 15.0) -> None:
+        if hard_limit_s <= 0.0 or margin_s < 0.0 or margin_s >= hard_limit_s:
+            raise ValueError("invalid hard_limit_s / margin_s")
+        self.hard_limit_s = float(hard_limit_s)
+        self.margin_s = float(margin_s)
+        self.soft_limit_s = self.hard_limit_s - self.margin_s
+
+    def remaining_s(self, elapsed_s: float) -> float:
+        return max(0.0, self.soft_limit_s - float(elapsed_s))
+
+    def should_stop(self, elapsed_s: float, *, projected_total_s: float = 0.0) -> bool:
+        return float(elapsed_s) >= self.soft_limit_s or float(projected_total_s) > self.soft_limit_s
+

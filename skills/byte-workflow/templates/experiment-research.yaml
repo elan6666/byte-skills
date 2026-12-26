@@ -28,9 +28,9 @@ steps:
     owner: main
     action: >-
       将共同目标 ${research_question}、版本总账 ${version_registry}、已有事实与共享待办交予研究者；补充问题为 ${problem}。
-      研究者在 ${evidence_scope} 和 ${resource_limits} 内自主决定方法、消融与验证次序，严禁挑条件作弊或修改已 ack 不可变事件。
-      任何重计算上远端 GPU 或授权 Colab 前必须先通过 ${deterministic_gate} 的 preflight 检查（Colab 严禁上传正式保留集或凭据，回收制品逐件校验 SHA-256）。
-      当形成可复核阶段结果、触发诚实止损边界或完成关键修复时，先过 audit-event 门禁再落盘不可变事件并集中交付评审。
+      研究者在 ${evidence_scope} 和 ${resource_limits} 内实行分级放行：常规探索/基线/消融（Tier-1）无需独立评审事前放行或强制红队，
+      只需通过轻量 ${deterministic_gate} 硬边界检查（严禁挑条件作弊、严禁触碰保留集/盲面、保护同事卡、用毕即断）即可直接上卡出真结果；
+      严禁修改已 ack 不可变事件。当形成阶段里程碑/晋级/投稿成果（Tier-2）或触发诚实止损边界时，过 audit-event 后集中交付评审。
     acceptance:
       any:
         - {fact: batch_evidence_ready, op: eq, value: true}
