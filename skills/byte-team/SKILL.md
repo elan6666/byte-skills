@@ -35,6 +35,14 @@ In the handback, surface verified improvements to the role or skill when
 evidence reveals a recurring gap. Follow the
 [continuous improvement loop](../byte-evolve/SKILL.md)
 to update the owning source and carry improvements into future tasks.
+Inside any individual thinker, researcher, or independent reviewer session,
+when facing high-difficulty ideation, math/mechanism proofs, branch pivots, or
+major audits, encourage that role to fan out 3–10 orthogonal native subagents
+(up to 10 per session) per
+[multi-agent deep thinking](references/multi-agent-thinking.md) rather than
+reasoning linearly in isolation. When two workers share a topic, insert a
+15-minute Pre-Review Peer Red-Team pass before independent review so synthetic
+edge bugs are killed prior to formal sign-off.
 Use the shared project user preferences and the bound role's own memory at
 the next assignment. Refresh them through the existing agent context command.
 

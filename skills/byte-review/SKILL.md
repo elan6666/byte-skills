@@ -12,7 +12,7 @@ Skip registration for read-only requests.
 Review the actual artifact and evidence. Choose review dimensions based on what
 could realistically make the result wrong, harmful, confusing, or incomplete.
 
-For research, review a batch when the evidence could change the claim, investment or next decision. Check the strongest competing explanation and what the observations can distinguish. Routine experiments stay with their researcher.
+For research, review a batch when the evidence could change the claim, investment or next decision. Check the strongest competing explanation and what the observations can distinguish. For major reviews, top-venue gates, or complex full-system audits, adaptively fan out 3–10 independent read-only native subagents (up to 10 per session: math/counterexamples, code/leakage, prior-art novelty, stats/denominators, baselines/budget, etc.) per [multi-agent deep thinking](references/multi-agent-thinking.md), then adjudicate as a single reviewer. Prefer submissions built on the project's [frozen eval harness](references/frozen-eval-harness.md) with a prior-art card and peer red-team pass attached. Routine experiments stay with their researcher.
 
 ## Method
 

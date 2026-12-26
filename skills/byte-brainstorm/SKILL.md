@@ -16,7 +16,10 @@ to the objective explicit and leave that choice with the user.
 Compare credible alternatives on the same criteria. Explain what could transfer,
 what could fail and what evidence would change the ranking. Use [primary
 research](../byte-research/SKILL.md) when it matters. Separate observations,
-inferences and hypotheses.
+inferences and hypotheses. For hard open problems, direction pivots, or
+math/mechanism ideation, fan out 3–10 orthogonal native subagents in parallel
+(up to 10 per session) and cross-examine them adversarially per
+[multi-agent deep thinking](references/multi-agent-thinking.md).
 
 Give a reasoned preference when possible. If the evidence is thin, suggest
 a check that could distinguish the alternatives. Let the problem determine

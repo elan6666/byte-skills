@@ -23,7 +23,16 @@ Respect existing exposure history.
 Use current primary sources for changing facts. Distinguish observations,
 inferences and remaining uncertainty. Cite evidence where it supports a claim.
 Use the [evidence reference](references/evidence-contract.md) when verification
-or handoff needs it. Reuse existing outputs instead of duplicating records.
+or handoff needs it. For high-difficulty hypotheses, counterexample hunting, or
+branch pivots, adaptively invoke 3–10 orthogonal native subagents (up to 10 per
+session) per [multi-agent deep thinking](references/multi-agent-thinking.md)
+rather than relying on a single linear thought pass. Do not rewrite custody or
+scoring wrappers per experiment—plug thin model adapters into one audited
+[frozen eval harness](references/frozen-eval-harness.md) (`scripts/frozen_harness.py`),
+attach a validated same-day prior-art card (`scripts/prior_art_card.py`), and
+run a 15-minute peer red-team check before independent review when a peer exists.
+Reuse existing outputs instead of
+duplicating records.
 
 Respect the current scope, data boundaries and compute budget. A research
 question alone grants no authority to launch an experiment. Within an
