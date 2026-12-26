@@ -25,8 +25,10 @@ byte-bridge ls
 ```
 
 Codex 的快速投递优先询问原桌面所有者，找不到时走原生队列。
-排队只代表已有投递记录。队列没有消费时，可以用已授权的视觉工具打开
-准确的原线程，核对原 delivery ID，避免把任务重复发一遍。
+排队只代表已有投递记录。**严禁默认切前台窗口或抢占用户鼠标点击「引导」**：
+优先用纯后台只读 `python3 -B scripts/codex_queue_guard.py status --project <root> --json`
+区分“线程正在执行本轮（`queued_waiting_turn_end`，结束后由 Desktop 后台自动消费，不打断）”
+与“线程已空闲但队列滞留（`stalled_idle_queue`）”。仅在用户显式授权或键鼠空闲达阈值时才允许可选前台引导并立刻还原原前台应用。
 缺少原生接收路由时，四个应用的 App / CLI 原会话都可使用
 `byte-bridge inbox bind|post|wait|reply|receipt|detach --stdin`。
 收件由原会话主动等待，或由调用侧唤醒准确的原会话领取指定编号。

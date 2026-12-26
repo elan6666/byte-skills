@@ -32,7 +32,9 @@ scoring wrappers per experiment—plug thin model adapters into one audited
 attach a validated same-day prior-art card (`scripts/prior_art_card.py`), and
 run a 15-minute peer red-team check before independent review when a peer exists.
 Reuse existing outputs instead of
-duplicating records.
+duplicating records. Sync `<lane>/current.md` on every milestone delivery, and
+emit `SEMINAR_REQUEST: <topic>` (or run `byte-discuss/scripts/seminar_ctl.py`)
+whenever a major pivot, repeated HOLD, or cross-track decision arises.
 
 Respect the current scope, data boundaries and compute budget. A research
 question alone grants no authority to launch an experiment. Within an

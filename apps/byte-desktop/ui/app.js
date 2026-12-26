@@ -1552,6 +1552,19 @@ function renderOverview() {
   }
 
   // Active lanes
+  const latestIso = (...isos) => {
+    let best = null;
+    let bestTs = -1;
+    for (const v of isos) {
+      if (!v) continue;
+      const ts = Date.parse(v);
+      if (Number.isFinite(ts) && ts > bestTs) {
+        bestTs = ts;
+        best = v;
+      }
+    }
+    return best;
+  };
   for (const lane of ov.lanes || []) {
     const expanded = state.expandedLanes.has(lane.id);
     const unhandled = (lane.events || []).filter((e) => e.state !== "handled");
@@ -1559,6 +1572,13 @@ function renderOverview() {
     const sortedEvents = [...unhandled].sort((a, b) => b.id.localeCompare(a.id));
     const showAll = state.showAllEvents.has(lane.id);
     const visibleEvents = showAll ? sortedEvents : sortedEvents.slice(0, 5);
+    const laneMember = (state.app?.members || []).find((m) => m.id === lane.owner) || null;
+    const effectiveUpdatedAt = latestIso(lane.current?.updatedAt, laneMember?.updatedAt);
+    const docTs = lane.current?.updatedAt ? Date.parse(lane.current.updatedAt) : NaN;
+    const sesTs = laneMember?.updatedAt ? Date.parse(laneMember.updatedAt) : NaN;
+    const docStale =
+      Number.isFinite(sesTs) &&
+      (!Number.isFinite(docTs) || sesTs - docTs > 30 * 60 * 1000);
 
     const laneHarness = lane.owner?.startsWith("codex:") ? "codex" : "antigravity";
     const row = el(
@@ -1602,8 +1622,15 @@ function renderOverview() {
                 textContent: `${unhandled.length} 未处理`,
               })
             : el("span", { className: "pill muted", textContent: "已清空" }),
-          lane.current?.updatedAt
-            ? el("span", { className: "lane-time tabular", textContent: relativeTime(lane.current.updatedAt) })
+          docStale
+            ? el("span", {
+                className: "tag",
+                title: `会话活跃于 ${relativeTime(laneMember.updatedAt)}，但 current.md 停留在 ${lane.current?.updatedAt ? relativeTime(lane.current.updatedAt) : "未建档"}`,
+                textContent: "文档待同步",
+              })
+            : null,
+          effectiveUpdatedAt
+            ? el("span", { className: "lane-time tabular", textContent: relativeTime(effectiveUpdatedAt) })
             : el("span", { className: "lane-time", textContent: "无进展" }),
         ),
       ),

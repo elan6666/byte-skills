@@ -300,7 +300,11 @@ export function createStudio2D(callbacks = {}) {
     if (sel) {
       const lane = snap.lanes.find((l) => l.owner === sel.id);
       const unhandled = lane ? (lane.events || []).filter((e) => e.state !== "handled").length : 0;
-      const roleTag = sel.isLead ? "总控" : sel.harness === "codex" ? "Codex 编辑" : "Antigravity";
+      const roleTag = sel.isLead
+        ? "总控"
+        : sel.harness === "codex"
+          ? (/编辑/.test(sel.label || "") ? "Codex 编辑" : "Codex")
+          : "Antigravity";
       const avatar = createEl("span", "studio-avatar-dot", (sel.label || "B").slice(0, 1));
       avatar.style.background = sel.isLead ? "#6366f1" : sel.harness === "codex" ? "#10b981" : "#3b82f6";
       footerInfo.append(
@@ -351,7 +355,11 @@ export function createStudio2D(callbacks = {}) {
     const peers = activeMembers.filter((m) => m !== leadMember);
     const ordered = leadMember ? [leadMember, ...peers] : peers;
     const activeRoom = snap.rooms.find((r) => !r.closed) || null;
-    const activeRoomMembers = new Set(activeRoom?.members || []);
+    const activeRoomMembers = new Set(
+      (activeRoom?.members || [])
+        .map((m) => (typeof m === "string" ? m : m?.id))
+        .filter(Boolean),
+    );
 
     // Central round table for meetings
     roomTable = {

@@ -72,6 +72,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--heartbeat-file", required=True)
     ap.add_argument("--status-cmd", nargs="*", default=None)
     ap.add_argument("--sweep-cmd", nargs="*", default=None)
+    ap.add_argument("--run-self-evolve", action="store_true", help="Run zero-token event-driven self_evolve.py pulse")
+    ap.add_argument("--evolve-cadence-days", type=float, default=1.0)
+    ap.add_argument("--evolve-event-threshold", type=int, default=3)
     ap.add_argument("--emit-launchd-plist", default=None, help="Write user LaunchAgent plist to this path")
     ap.add_argument("--label", default="com.byte.external-keepalive")
     ap.add_argument("--interval", type=int, default=300)
@@ -101,6 +104,14 @@ def main(argv: list[str] | None = None) -> int:
             prog.extend(["--status-cmd", *args.status_cmd])
         if args.sweep_cmd:
             prog.extend(["--sweep-cmd", *args.sweep_cmd])
+        if args.run_self_evolve:
+            prog.extend([
+                "--run-self-evolve",
+                "--evolve-cadence-days",
+                str(args.evolve_cadence_days),
+                "--evolve-event-threshold",
+                str(args.evolve_event_threshold),
+            ])
         raw = build_launchd_plist(
             label=args.label,
             program_args=prog,
@@ -117,6 +128,29 @@ def main(argv: list[str] | None = None) -> int:
     proc_state = check_process_alive(args.watch_pattern)
     status_res = run_probe_cmd(args.status_cmd, project) if args.status_cmd else None
     sweep_res = run_probe_cmd(args.sweep_cmd, project) if args.sweep_cmd else None
+    evolve_res = None
+    if args.run_self_evolve:
+        evolve_script = Path(__file__).resolve().parent.parent.parent / "byte-evolve/scripts/self_evolve.py"
+        if evolve_script.is_file():
+            evolve_res = run_probe_cmd(
+                [
+                    sys.executable,
+                    "-B",
+                    str(evolve_script),
+                    "pulse",
+                    "--project",
+                    str(project),
+                    "--event-driven",
+                    "--cadence-days",
+                    str(args.evolve_cadence_days),
+                    "--event-threshold",
+                    str(args.evolve_event_threshold),
+                    "--check-update",
+                    "--json",
+                ],
+                project,
+                timeout_sec=30.0,
+            )
 
     record = {
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -124,6 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         "watcher": proc_state,
         "status_check": status_res,
         "sweep": sweep_res,
+        "self_evolve": evolve_res,
         "llm_tokens_used": 0,
     }
     heartbeat.parent.mkdir(parents=True, exist_ok=True)

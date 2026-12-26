@@ -1,0 +1,698 @@
+#!/usr/bin/env python3
+"""Event-driven autonomous seminar orchestrator for Byte projects.
+
+Enables agents across Antigravity and Codex to autonomously open, reply to, and
+close structured technical seminars based on REAL scientific/engineering
+inflection points (NOT fixed wall-clock schedules):
+  1. `repeated_hold`: same research track gets >= 2 consecutive HOLD verdicts.
+  2. `decision_pivot`: an event contains an explicit statistical/architectural
+     fork, direction pivot, or pre-registration boundary choice.
+  3. `milestone_handoff`: a major execution milestone seals and triggers
+     cross-track compute/architecture alignment.
+  4. `explicit_request`: any lane explicitly requests a seminar in its event or
+     `current.md` via `SEMINAR_REQUEST:` or `needs_seminar: true`.
+
+Every room & post is durably stored in `<project>/.byte-os/seminars/<roomId>.json`
+and mirrored atomically into Byte Desktop / Byte Workbench `rooms.sqlite` so the
+user immediately sees live multi-agent seminars in Byte App.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SEMINAR_DIR_REL = ".byte-os/seminars"
+REGISTRY_FILE = "index.json"
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _project_id(root: Path) -> str:
+    real = str(root.resolve())
+    return hashlib.sha256(real.encode("utf-8")).hexdigest()[:24]
+
+
+def _discover_room_dbs(root: Path) -> list[Path]:
+    """Locate existing Byte Desktop / Byte Workbench rooms.sqlite for this project."""
+    pid = _project_id(root)
+    home = Path.home()
+    candidates = [
+        home / "Library/Application Support/Byte/.config/byte-workbench/rooms" / pid / "rooms.sqlite",
+        home / ".config/byte-workbench/rooms" / pid / "rooms.sqlite",
+    ]
+    return [p for p in candidates if p.is_file()]
+
+
+def _load_program(root: Path) -> dict[str, Any]:
+    pfile = root / ".byte-os/program.json"
+    if not pfile.is_file():
+        raise FileNotFoundError(f"Missing {pfile}")
+    return json.loads(pfile.read_text(encoding="utf-8"))
+
+
+def build_roster(root: Path) -> dict[str, Any]:
+    """Build verified actor roster directly from `.byte-os/program.json`."""
+    prog = _load_program(root)
+    lead = str(prog.get("lead") or "").strip()
+    lead_title = str(prog.get("leadTitle") or "项目总控").strip()
+    actors_by_id: dict[str, dict[str, Any]] = {}
+    alias_to_id: dict[str, str] = {}
+
+    if lead:
+        actors_by_id[lead] = {"id": lead, "lane_id": "lead", "label": lead_title, "paused": False}
+        for alias in ("lead", "coordinator", "总控", lead.lower()):
+            alias_to_id[alias] = lead
+
+    for lane in prog.get("lanes") or []:
+        oid = str(lane.get("owner") or "").strip()
+        lid = str(lane.get("id") or "").strip()
+        title = str(lane.get("title") or lid).strip()
+        if not oid:
+            continue
+        actors_by_id[oid] = {"id": oid, "lane_id": lid, "label": title, "paused": False}
+        for alias in (lid.lower(), oid.lower()):
+            alias_to_id[alias] = oid
+        if ":" in oid:
+            short = oid.split(":")[-1].split("-")[0].lower()
+            alias_to_id.setdefault(short, oid)
+
+    for prof in prog.get("sessionProfiles") or []:
+        oid = str(prof.get("owner") or "").strip()
+        if oid in actors_by_id:
+            for a in prof.get("aliases") or []:
+                alias_to_id.setdefault(str(a).strip().lower(), oid)
+
+    return {
+        "lead": lead,
+        "actors": actors_by_id,
+        "aliases": alias_to_id,
+        "program": prog,
+    }
+
+
+def resolve_actor(roster: dict[str, Any], token: str) -> dict[str, Any]:
+    raw = str(token or "").strip()
+    if raw in roster["actors"]:
+        return roster["actors"][raw]
+    hit = roster["aliases"].get(raw.lower())
+    if hit and hit in roster["actors"]:
+        return roster["actors"][hit]
+    raise ValueError(f"Unknown active roster actor: {token!r}")
+
+
+def _seminar_dir(root: Path) -> Path:
+    d = root / SEMINAR_DIR_REL
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _atomic_write_json(path: Path, data: Any) -> None:
+    tmp = path.with_suffix(f".tmp-{os.getpid()}-{int(time.time() * 1000)}")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _load_index(root: Path) -> dict[str, Any]:
+    idx = _seminar_dir(root) / REGISTRY_FILE
+    if idx.is_file():
+        try:
+            data = json.loads(idx.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("rooms"), list):
+                return data
+        except (OSError, ValueError):
+            pass
+    return {"schema": 1, "updatedAt": _now_iso(), "rooms": []}
+
+
+def _save_index(root: Path, index: dict[str, Any]) -> None:
+    index["updatedAt"] = _now_iso()
+    _atomic_write_json(_seminar_dir(root) / REGISTRY_FILE, index)
+
+
+def _mirror_create_room(db_path: Path, room_id: str, title: str, creator_id: str, members: list[dict[str, Any]], created_ms: int) -> None:
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    try:
+        conn.execute("PRAGMA busy_timeout=4000")
+        conn.execute("BEGIN IMMEDIATE")
+        exists = conn.execute("SELECT 1 FROM rooms WHERE id = ?", (room_id,)).fetchone()
+        if not exists:
+            conn.execute(
+                "INSERT INTO rooms(id, title, created, creator) VALUES(?, ?, ?, ?)",
+                (room_id, title[:96], created_ms, creator_id),
+            )
+            for m in members:
+                conn.execute(
+                    "INSERT OR IGNORE INTO members(room, actor, label, fetched) VALUES(?, ?, ?, 0)",
+                    (room_id, m["id"], m["label"]),
+                )
+        conn.execute("COMMIT")
+    except sqlite3.Error:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def _mirror_post(db_path: Path, room_id: str, actor_id: str, text: str, mention_id: str | None, reply_to: int | None, at_ms: int) -> int:
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    try:
+        conn.execute("PRAGMA busy_timeout=4000")
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT closed FROM rooms WHERE id = ?", (room_id,)).fetchone()
+        if not row:
+            raise ValueError(f"Room {room_id} not found in {db_path}")
+        if row[0] is not None:
+            raise ValueError(f"Room {room_id} is already closed")
+        # Ensure actor is registered in members (if valid roster member)
+        last_seq = conn.execute("SELECT coalesce(max(seq), 0) FROM posts WHERE room = ?", (room_id,)).fetchone()[0]
+        seq = int(last_seq) + 1
+        conn.execute(
+            "INSERT INTO posts(room, seq, actor, text, mention, replyTo, at) VALUES(?, ?, ?, ?, ?, ?, ?)",
+            (room_id, seq, actor_id, text[:3000], mention_id, reply_to, at_ms),
+        )
+        conn.execute(
+            "UPDATE members SET fetched = max(fetched, ?) WHERE room = ? AND actor = ?",
+            (seq, room_id, actor_id),
+        )
+        conn.execute("COMMIT")
+        return seq
+    except sqlite3.Error:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def _mirror_close_room(db_path: Path, room_id: str, summary: str, closed_ms: int) -> bool:
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    try:
+        conn.execute("PRAGMA busy_timeout=4000")
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT id, closed FROM rooms WHERE id = ?", (room_id,)).fetchone()
+        if not row:
+            conn.execute("ROLLBACK")
+            return False
+        if row[1] is None:
+            conn.execute(
+                "UPDATE rooms SET closed = ?, summary = ? WHERE id = ?",
+                (closed_ms, summary[:2000], room_id),
+            )
+        conn.execute("COMMIT")
+        return True
+    except sqlite3.Error:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def open_seminar(
+    root: Path,
+    *,
+    actor: str,
+    title: str,
+    members: list[str],
+    trigger: str,
+    opening: str,
+    dedupe_key: str = "",
+    source_events: list[str] | None = None,
+    mention: str | None = None,
+    extra_dbs: list[Path] | None = None,
+) -> dict[str, Any]:
+    """Open a new autonomous seminar room and post its opening brief."""
+    roster = build_roster(root)
+    creator = resolve_actor(roster, actor)
+    resolved_members: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for tok in [creator["id"], *members]:
+        m = resolve_actor(roster, tok)
+        if m["id"] not in seen:
+            seen.add(m["id"])
+            resolved_members.append(m)
+    if len(resolved_members) < 2:
+        raise ValueError("Seminar requires at least 2 distinct active members")
+
+    mention_id = None
+    if mention:
+        m_act = resolve_actor(roster, mention)
+        if m_act["id"] not in seen:
+            raise ValueError("Mentioned member must be in the seminar room")
+        mention_id = m_act["id"]
+
+    index = _load_index(root)
+    if dedupe_key:
+        for existing in index["rooms"]:
+            if existing.get("dedupeKey") == dedupe_key and not existing.get("closed"):
+                return {"ok": True, "reused": True, "roomId": existing["roomId"], "title": existing["title"]}
+
+    room_id = str(uuid.uuid4())
+    created_ms = _now_ms()
+    clean_title = title.strip()[:96]
+    clean_opening = opening.strip()[:3000]
+    if not clean_title or not clean_opening:
+        raise ValueError("Title and opening message must be non-empty")
+
+    dbs = extra_dbs if extra_dbs is not None else _discover_room_dbs(root)
+    synced_dbs: list[str] = []
+    seq = 1
+    for db in dbs:
+        _mirror_create_room(db, room_id, clean_title, creator["id"], resolved_members, created_ms)
+        seq = _mirror_post(db, room_id, creator["id"], clean_opening, mention_id, None, created_ms)
+        synced_dbs.append(str(db))
+
+    record = {
+        "schema": 1,
+        "roomId": room_id,
+        "title": clean_title,
+        "trigger": trigger.strip() or "autonomous",
+        "dedupeKey": dedupe_key.strip() or None,
+        "sourceEvents": source_events or [],
+        "createdAt": _now_iso(),
+        "createdMs": created_ms,
+        "creator": creator["id"],
+        "closed": False,
+        "closedAt": None,
+        "summary": None,
+        "members": [{"id": m["id"], "laneId": m["lane_id"], "label": m["label"]} for m in resolved_members],
+        "posts": [
+            {
+                "seq": seq,
+                "actor": creator["id"],
+                "laneId": creator["lane_id"],
+                "label": creator["label"],
+                "text": clean_opening,
+                "mention": mention_id,
+                "replyTo": None,
+                "atMs": created_ms,
+                "atIso": _now_iso(),
+            }
+        ],
+    }
+    _atomic_write_json(_seminar_dir(root) / f"{room_id}.json", record)
+    index["rooms"].append({
+        "roomId": room_id,
+        "title": clean_title,
+        "trigger": record["trigger"],
+        "dedupeKey": record["dedupeKey"],
+        "createdAt": record["createdAt"],
+        "closed": False,
+        "postCount": 1,
+    })
+    _save_index(root, index)
+    return {
+        "ok": True,
+        "reused": False,
+        "roomId": room_id,
+        "title": clean_title,
+        "seq": seq,
+        "syncedDbs": synced_dbs,
+    }
+
+
+def reply_seminar(
+    root: Path,
+    *,
+    room_id: str,
+    actor: str,
+    text: str,
+    mention: str | None = None,
+    reply_to: int | None = None,
+    extra_dbs: list[Path] | None = None,
+) -> dict[str, Any]:
+    """Post an authentic reply from a roster member into an open seminar."""
+    roster = build_roster(root)
+    speaker = resolve_actor(roster, actor)
+    clean_text = text.strip()[:3000]
+    if not clean_text:
+        raise ValueError("Reply text must be non-empty")
+
+    rec_path = _seminar_dir(root) / f"{room_id}.json"
+    record = json.loads(rec_path.read_text(encoding="utf-8")) if rec_path.is_file() else None
+    if record and record.get("closed"):
+        raise ValueError(f"Seminar {room_id} is closed")
+
+    mention_id = None
+    if mention:
+        mention_id = resolve_actor(roster, mention)["id"]
+
+    at_ms = _now_ms()
+    dbs = extra_dbs if extra_dbs is not None else _discover_room_dbs(root)
+    synced_dbs: list[str] = []
+    seq: int | None = None
+    for db in dbs:
+        # Make sure the speaker is a member if room exists in SQLite
+        conn = sqlite3.connect(str(db), timeout=5.0)
+        try:
+            exists = conn.execute("SELECT 1 FROM rooms WHERE id = ?", (room_id,)).fetchone()
+            if exists:
+                conn.execute(
+                    "INSERT OR IGNORE INTO members(room, actor, label, fetched) VALUES(?, ?, ?, 0)",
+                    (room_id, speaker["id"], speaker["label"]),
+                )
+                conn.commit()
+        finally:
+            conn.close()
+        seq = _mirror_post(db, room_id, speaker["id"], clean_text, mention_id, reply_to, at_ms)
+        synced_dbs.append(str(db))
+
+    if record is not None:
+        next_seq = seq if seq is not None else (len(record.get("posts") or []) + 1)
+        if not any(m["id"] == speaker["id"] for m in record.get("members") or []):
+            record.setdefault("members", []).append({
+                "id": speaker["id"],
+                "laneId": speaker["lane_id"],
+                "label": speaker["label"],
+            })
+        record.setdefault("posts", []).append({
+            "seq": next_seq,
+            "actor": speaker["id"],
+            "laneId": speaker["lane_id"],
+            "label": speaker["label"],
+            "text": clean_text,
+            "mention": mention_id,
+            "replyTo": reply_to,
+            "atMs": at_ms,
+            "atIso": _now_iso(),
+        })
+        _atomic_write_json(rec_path, record)
+        index = _load_index(root)
+        for item in index["rooms"]:
+            if item.get("roomId") == room_id:
+                item["postCount"] = len(record["posts"])
+        _save_index(root, index)
+        seq = next_seq
+
+    return {
+        "ok": True,
+        "roomId": room_id,
+        "seq": seq,
+        "actor": speaker["id"],
+        "label": speaker["label"],
+        "syncedDbs": synced_dbs,
+    }
+
+
+def close_seminar(
+    root: Path,
+    *,
+    room_id: str,
+    summary: str,
+    extra_dbs: list[Path] | None = None,
+) -> dict[str, Any]:
+    """Close an existing seminar (both local archive and Byte Desktop rooms.sqlite)."""
+    clean_summary = summary.strip()[:2000]
+    if not clean_summary:
+        raise ValueError("Closing summary is required")
+    closed_ms = _now_ms()
+    dbs = extra_dbs if extra_dbs is not None else _discover_room_dbs(root)
+    synced_dbs: list[str] = []
+    for db in dbs:
+        if _mirror_close_room(db, room_id, clean_summary, closed_ms):
+            synced_dbs.append(str(db))
+
+    rec_path = _seminar_dir(root) / f"{room_id}.json"
+    if rec_path.is_file():
+        record = json.loads(rec_path.read_text(encoding="utf-8"))
+        record["closed"] = True
+        record["closedAt"] = _now_iso()
+        record["summary"] = clean_summary
+        _atomic_write_json(rec_path, record)
+
+    index = _load_index(root)
+    for item in index["rooms"]:
+        if item.get("roomId") == room_id:
+            item["closed"] = True
+    _save_index(root, index)
+
+    return {"ok": True, "roomId": room_id, "closed": True, "syncedDbs": synced_dbs}
+
+
+def _recent_lane_events(root: Path, prog: dict[str, Any], max_age_hours: float = 18.0) -> list[dict[str, Any]]:
+    cutoff = time.time() - max_age_hours * 3600.0
+    out: list[dict[str, Any]] = []
+    for lane in prog.get("lanes") or []:
+        lid = str(lane.get("id") or "")
+        ldir = str(lane.get("dir") or "")
+        if not ldir:
+            continue
+        ev_dir = root / ldir / "events"
+        if not ev_dir.is_dir():
+            continue
+        for p in sorted(ev_dir.glob("[!.]*.md"), key=lambda x: x.stat().st_mtime, reverse=True)[:10]:
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            if st.st_mtime < cutoff:
+                continue
+            try:
+                head = p.read_text(encoding="utf-8", errors="ignore")[:4000]
+            except OSError:
+                head = ""
+            out.append({
+                "lane": lid,
+                "id": p.stem,
+                "path": str(p.relative_to(root)),
+                "mtime": st.st_mtime,
+                "head": head,
+            })
+    out.sort(key=lambda x: x["mtime"], reverse=True)
+    return out
+
+
+def evaluate_triggers(root: Path, max_age_hours: float = 12.0) -> dict[str, Any]:
+    """Zero-token event-driven detector for autonomous seminar triggers (never clock-based)."""
+    roster = build_roster(root)
+    prog = roster["program"]
+    index = _load_index(root)
+    handled_keys = {r.get("dedupeKey") for r in index["rooms"] if r.get("dedupeKey")}
+
+    events = _recent_lane_events(root, prog, max_age_hours=max_age_hours)
+    triggers: list[dict[str, Any]] = []
+
+    # 1. Explicit agent-initiated seminar requests (`SEMINAR_REQUEST:` or `needs_seminar: true`)
+    for ev in events:
+        m = re.search(r"(?:SEMINAR_REQUEST\s*[:：]\s*(.+)|needs_seminar\s*:\s*true)", ev["head"], re.IGNORECASE)
+        if m:
+            key = f"explicit:{ev['id']}"
+            if key not in handled_keys:
+                topic = (m.group(1) or f"{ev['lane']} 发起专题研讨 ({ev['id']})").strip()[:80]
+                triggers.append({
+                    "kind": "explicit_request",
+                    "dedupeKey": key,
+                    "title": topic,
+                    "sourceEvent": ev["path"],
+                    "initiator": ev["lane"],
+                    "recommendedMembers": ["lead", ev["lane"]],
+                    "reason": f"{ev['lane']} 在 {ev['id']} 中主动请求召开研讨",
+                })
+
+    # 2. Statistical/method decision pivot in editor reviews (二选一 / 撤回保证 / 换向 / 立项)
+    pivot_re = re.compile(r"(二选一|撤回.*保证|否决|换向|改道|收窄为开发描述|HOLD.*两件事|最短复签路径)")
+    for ev in events:
+        if ev["lane"] != "editor":
+            continue
+        if pivot_re.search(ev["head"]):
+            key = f"pivot:{ev['id']}"
+            if key not in handled_keys:
+                is_t3 = bool(re.search(r"(课题\s*3|t3|v10\.0|stage0)", ev["head"], re.IGNORECASE))
+                is_t1 = bool(re.search(r"(课题\s*1|t1|v20\.0|state|scgpt)", ev["head"], re.IGNORECASE))
+                members = ["lead", "editor"]
+                if is_t3:
+                    for cand in ("t3", "thinker8"):
+                        if cand in roster["aliases"]:
+                            members.append(cand)
+                if is_t1:
+                    for cand in ("ag", "thinker7"):
+                        if cand in roster["aliases"]:
+                            members.append(cand)
+                first_line = ev["head"].splitlines()[0].lstrip("# ").strip() if ev["head"] else ev["id"]
+                triggers.append({
+                    "kind": "decision_pivot",
+                    "dedupeKey": key,
+                    "title": f"拐点研讨 · {first_line[:68]}",
+                    "sourceEvent": ev["path"],
+                    "initiator": "lead",
+                    "recommendedMembers": members,
+                    "reason": f"独立编辑 {ev['id']} 出现统计/方法边界重大拐点，需相关主力与搭档对齐路线",
+                })
+
+    # 3. Repeated HOLD on same topic (>= 2 recent editor HOLDs on same track)
+    topic_holds: dict[str, list[dict[str, Any]]] = {"t1": [], "t3": []}
+    for ev in events:
+        if ev["lane"] != "editor":
+            continue
+        if "HOLD" in ev["head"]:
+            if re.search(r"(课题\s*3|-t3-)", ev["head"] + " " + ev["id"], re.IGNORECASE):
+                topic_holds["t3"].append(ev)
+            elif re.search(r"(课题\s*1|-t1-)", ev["head"] + " " + ev["id"], re.IGNORECASE):
+                topic_holds["t1"].append(ev)
+    for tk, holds in topic_holds.items():
+        if len(holds) >= 2:
+            latest_pair = sorted([h["id"] for h in holds[:2]])
+            key = f"repeated_hold:{tk}:{latest_pair[-1]}"
+            if key not in handled_keys:
+                members = ["lead", "editor"] + (["ag", "thinker7"] if tk == "t1" else ["t3", "thinker8"])
+                members = [m for m in members if m in roster["aliases"]]
+                triggers.append({
+                    "kind": "repeated_hold",
+                    "dedupeKey": key,
+                    "title": f"{'课题 1' if tk == 't1' else '课题 3'} 连续 HOLD 根因会诊 ({latest_pair[-1][:16]})",
+                    "sourceEvent": holds[0]["path"],
+                    "initiator": "lead",
+                    "recommendedMembers": members,
+                    "reason": f"近期连续 {len(holds)} 轮审稿仍为 HOLD（最新 {holds[0]['id']}），触发双主力交叉会诊",
+                })
+
+    # 4. Major sealed execution milestone (SEALED / 首折 / 封存)
+    for ev in events:
+        if ev["lane"] == "editor":
+            continue
+        if re.search(r"(SEALED_FIRST_FOLD|首折.*封存|全绿完训封存|里程碑封存)", ev["head"]):
+            key = f"milestone:{ev['id']}"
+            if key not in handled_keys:
+                members = ["lead", ev["lane"], "editor"]
+                if ev["lane"] in ("thinker7", "ag"):
+                    for cand in ("ag", "thinker7"):
+                        if cand not in members and cand in roster["aliases"]:
+                            members.append(cand)
+                elif ev["lane"] in ("thinker8", "t3"):
+                    for cand in ("t3", "thinker8"):
+                        if cand not in members and cand in roster["aliases"]:
+                            members.append(cand)
+                triggers.append({
+                    "kind": "milestone_handoff",
+                    "dedupeKey": key,
+                    "title": f"实卡里程碑协同研讨 · {ev['id']}",
+                    "sourceEvent": ev["path"],
+                    "initiator": ev["lane"],
+                    "recommendedMembers": members,
+                    "reason": f"{ev['lane']} 完成重大实卡封存 {ev['id']}，触发后续全折/算力与并行线排期对齐",
+                })
+
+    return {
+        "ok": True,
+        "triggerCount": len(triggers),
+        "triggers": triggers,
+        "activeSeminars": [r for r in index["rooms"] if not r.get("closed")],
+    }
+
+
+def list_seminars(root: Path) -> dict[str, Any]:
+    """List seminars from both local `.byte-os/seminars` and live Byte Desktop SQLite."""
+    index = _load_index(root)
+    live_rooms: list[dict[str, Any]] = []
+    dbs = _discover_room_dbs(root)
+    if dbs:
+        conn = sqlite3.connect(f"file:{dbs[0]}?mode=ro", uri=True, timeout=2.0)
+        try:
+            for rid, title, created, creator, closed, summary in conn.execute(
+                "SELECT id, title, created, creator, closed, summary FROM rooms ORDER BY rowid DESC"
+            ).fetchall():
+                cnt = conn.execute("SELECT count(*) FROM posts WHERE room = ?", (rid,)).fetchone()[0]
+                mems = [r[0] for r in conn.execute("SELECT actor FROM members WHERE room = ?", (rid,)).fetchall()]
+                live_rooms.append({
+                    "roomId": rid,
+                    "title": title,
+                    "creator": creator,
+                    "closed": closed is not None,
+                    "postCount": cnt,
+                    "members": mems,
+                })
+        finally:
+            conn.close()
+    return {"ok": True, "indexed": index["rooms"], "live": live_rooms}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_ev = sub.add_parser("evaluate", help="Evaluate zero-token event-driven seminar triggers")
+    p_ev.add_argument("--project", default=".")
+    p_ev.add_argument("--max-age-hours", type=float, default=12.0)
+    p_ev.add_argument("--json", action="store_true")
+
+    p_ls = sub.add_parser("list", help="List seminars")
+    p_ls.add_argument("--project", default=".")
+    p_ls.add_argument("--json", action="store_true")
+
+    p_op = sub.add_parser("open", help="Open a new seminar room")
+    p_op.add_argument("--project", default=".")
+    p_op.add_argument("--actor", required=True, help="Initiator lane_id or endpoint (e.g. lead, ag, t3, thinker7)")
+    p_op.add_argument("--title", required=True)
+    p_op.add_argument("--members", nargs="+", required=True, help="Participant lane_ids or endpoints")
+    p_op.add_argument("--trigger", default="autonomous")
+    p_op.add_argument("--dedupe-key", default="")
+    p_op.add_argument("--source-event", action="append", default=[])
+    p_op.add_argument("--mention", default=None)
+    p_op.add_argument("--opening", required=True)
+
+    p_rp = sub.add_parser("reply", help="Post an authentic reply into an open seminar")
+    p_rp.add_argument("--project", default=".")
+    p_rp.add_argument("--room", required=True, help="Room UUID")
+    p_rp.add_argument("--actor", required=True)
+    p_rp.add_argument("--text", required=True)
+    p_rp.add_argument("--mention", default=None)
+    p_rp.add_argument("--reply-to", type=int, default=None)
+
+    p_cl = sub.add_parser("close", help="Close a seminar with a summary")
+    p_cl.add_argument("--project", default=".")
+    p_cl.add_argument("--room", required=True)
+    p_cl.add_argument("--summary", required=True)
+
+    args = ap.parse_args()
+    root = Path(args.project).resolve()
+
+    if args.cmd == "evaluate":
+        out = evaluate_triggers(root, max_age_hours=args.max_age_hours)
+    elif args.cmd == "list":
+        out = list_seminars(root)
+    elif args.cmd == "open":
+        out = open_seminar(
+            root,
+            actor=args.actor,
+            title=args.title,
+            members=args.members,
+            trigger=args.trigger,
+            opening=args.opening,
+            dedupe_key=args.dedupe_key,
+            source_events=args.source_event,
+            mention=args.mention,
+        )
+    elif args.cmd == "reply":
+        out = reply_seminar(
+            root,
+            room_id=args.room,
+            actor=args.actor,
+            text=args.text,
+            mention=args.mention,
+            reply_to=args.reply_to,
+        )
+    elif args.cmd == "close":
+        out = close_seminar(root, room_id=args.room, summary=args.summary)
+    else:
+        raise ValueError(args.cmd)
+
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

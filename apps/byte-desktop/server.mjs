@@ -3,6 +3,7 @@
 import http from "node:http";
 import { execFile } from "node:child_process";
 import { readFileSync, existsSync, lstatSync, realpathSync, writeFileSync, renameSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { basename, join } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -630,8 +631,26 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
   const sseClients = new Set();
   let closing = false;
   let lastStateSig = "";
+  let lastRoomsSig = "";
   let pollTimer = null;
   let roomsPublished = false;
+
+  const readRoomsSig = () => {
+    if (!configDir) return "";
+    const dbFile = join(configDir, "rooms.sqlite");
+    if (!existsSync(dbFile)) return "";
+    let db = null;
+    try {
+      db = new DatabaseSync(dbFile, { readOnly: true });
+      const r = db.prepare("SELECT count(*) AS n, coalesce(sum(closed IS NOT NULL), 0) AS c, coalesce(max(created), 0) AS mc FROM rooms").get();
+      const p = db.prepare("SELECT count(*) AS n, coalesce(max(at), 0) AS ma FROM posts").get();
+      return `${r?.n ?? 0}:${r?.c ?? 0}:${r?.mc ?? 0}:${p?.n ?? 0}:${p?.ma ?? 0}`;
+    } catch {
+      return "";
+    } finally {
+      try { db?.close(); } catch {}
+    }
+  };
 
   const broadcast = (event, data) => {
     const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -1041,12 +1060,23 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
       pollTimer = setInterval(() => {
         if (closing || !sseClients.size) return;
         try {
+          let emitted = false;
           const next = buildState();
           const sig = stateSignature(next);
           if (sig !== lastStateSig) {
             lastStateSig = sig;
             broadcast("state", next);
-          } else {
+            emitted = true;
+          }
+          const rsig = readRoomsSig();
+          if (rsig && rsig !== lastRoomsSig) {
+            lastRoomsSig = rsig;
+            if (rooms?.project) {
+              broadcast("rooms", { project: rooms.project, at: Date.now() });
+              emitted = true;
+            }
+          }
+          if (!emitted) {
             for (const res of sseClients) {
               if (!res.destroyed && !res.writableEnded) res.write(": hb\n\n");
             }
