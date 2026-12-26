@@ -58,6 +58,12 @@ def write_json_atomic(path, data):
 def is_outcome_active(project):
     if (project / ".byte-os/coordination/paused.flag").exists():
         return False, "paused_flag"
+    prog = read_json(project / ".byte-os/program.json")
+    if isinstance(prog, dict) and isinstance(prog.get("status"), str) and prog["status"]:
+        st = prog["status"].strip().lower()
+        if st == "active":
+            return True, "active"
+        return False, f"program_{st}"
     state = read_json(project / ".byte-os/coordination/state.json")
     if isinstance(state, dict):
         outcome = state.get("overall_outcome") or {}
