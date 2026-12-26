@@ -383,7 +383,7 @@ test("server without root returns project null, 404 for project APIs, and closes
 });
 
 test("optional compute, health and appUpdate fields degrade gracefully and parse cleanly when present", async (t) => {
-  const { origin, cookieHeader, root } = await setup(t);
+  const { origin, cookieHeader, root, nativeHome } = await setup(t);
 
   // Absent optional files -> null (generic project compatibility)
   const baseState = await (await fetch(origin + "/api/state", { headers: cookieHeader })).json();
@@ -536,4 +536,86 @@ test("optional compute, health and appUpdate fields degrade gracefully and parse
   const qResumeJson = await qResume.json();
   assert.equal(qResumeJson.quota.pauseState.paused, false);
   assert.equal(qResumeJson.programStatus, "active");
+
+  // Compute panel: active/recent leases, queued parallel plans, sanitized local sessions, and /api/compute/refresh
+  writeFileSync(
+    join(root, ".byte-os/compute-lease.json"),
+    JSON.stringify({
+      schema: 1,
+      updatedAt: "2026-12-26T23:40:00+08:00",
+      gpu0: { status: "idle", owner: null },
+      gpu1: { status: "reserved_colleague_forbidden", owner: "colleague" },
+      colab: {
+        balanceCU: 699.04,
+        usageRatePerHr: 5.4,
+        activeAssignments: 1,
+        lastCheckedAt: "2026-12-26T23:40:00+08:00",
+        leases: [
+          {
+            id: "lease-active-1",
+            owner: "t7",
+            topic: "1",
+            gpuType: "A100",
+            budgetCapCU: 36,
+            note: "STATE 余 14 折并发训练",
+            startedAt: "2026-12-26T23:30:00+08:00",
+            status: "active",
+          },
+          {
+            id: "lease-rel-0",
+            owner: "ag",
+            topic: "1",
+            gpuType: "L4",
+            status: "released",
+            releasedAt: "2026-12-26T18:20:00+08:00",
+            releaseNote: "已完成核空归零",
+          },
+        ],
+      },
+    }),
+  );
+  mkdirSync(join(root, ".byte-os/coordination"), { recursive: true });
+  writeFileSync(
+    join(root, ".byte-os/coordination/colab-gpu0-parallel-plan-20261226.json"),
+    JSON.stringify({
+      schema: 1,
+      plans: {
+        topic1_state_remaining_14folds: {
+          label: "课题1 STATE 14折",
+          total_shards: 14,
+          cloud_workers: 3,
+          local_gpus: 1,
+          estimated_total_cu: 36.0,
+          estimated_wall_minutes: 160,
+          speedup_factor: 3.5,
+        },
+      },
+    }),
+  );
+  mkdirSync(join(nativeHome, ".config/colab-cli"), { recursive: true });
+  writeFileSync(
+    join(nativeHome, ".config/colab-cli/sessions.json"),
+    JSON.stringify([{ id: "sess-a100", name: "t7-a100", accelerator: "A100", token: "SECRET_SHOULD_NOT_LEAK", status: "running" }]),
+  );
+
+  const compState = await (await fetch(origin + "/api/state", { headers: cookieHeader })).json();
+  assert.equal(compState.compute.colab.balanceCU, 699.04);
+  assert.equal(compState.compute.colab.activeLeases.length, 1);
+  assert.equal(compState.compute.colab.recentLeases.length, 1);
+  assert.equal(compState.compute.colab.queuedPlans.length, 1);
+  assert.equal(compState.compute.colab.queuedPlans[0].label, "课题1 STATE 14折");
+  assert.equal(compState.compute.colab.liveSessions.length, 1);
+  assert.equal(compState.compute.colab.liveSessions[0].gpuType, "A100");
+  assert.equal("token" in compState.compute.colab.liveSessions[0], false);
+
+  assert.equal((await fetch(origin + "/api/compute/refresh", { method: "POST" })).status, 403);
+  const compRefresh = await fetch(origin + "/api/compute/refresh", {
+    method: "POST",
+    headers: { ...cookieHeader, origin, "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(compRefresh.status, 200);
+  const compRefreshJson = await compRefresh.json();
+  assert.equal(compRefreshJson.ok, true);
+  assert.equal(compRefreshJson.compute.colab.queuedPlans.length, 1);
 });

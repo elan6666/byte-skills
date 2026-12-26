@@ -828,6 +828,168 @@ select:focus-visible {
   color: var(--text);
 }
 
+.ins-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 1px 0;
+}
+
+.colab-kpi-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.colab-rate {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.colab-rate.running {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.colab-board {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.colab-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.colab-board-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.colab-probe-tag {
+  font-size: 10.5px;
+  color: var(--faint);
+}
+
+.colab-item {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.colab-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+.colab-item-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.colab-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--soft-strong);
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.colab-badge.running {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.colab-owner {
+  color: var(--text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colab-meta {
+  font-size: 10.5px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.colab-note {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colab-empty {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 2px 0;
+}
+
+.colab-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.colab-queue-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.colab-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+
+.colab-plan-name {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.colab-plan-meta {
+  color: var(--muted);
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+.colab-recent {
+  font-size: 10.5px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ins-link {
   width: 100%;
   padding: 6px 8px;

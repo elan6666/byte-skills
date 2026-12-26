@@ -2,7 +2,7 @@
 // Reuses byte-workbench/lib modules without mounting the legacy workbench UI.
 import http from "node:http";
 import { execFile } from "node:child_process";
-import { readFileSync, existsSync, lstatSync, realpathSync, writeFileSync, renameSync } from "node:fs";
+import { readFileSync, existsSync, lstatSync, realpathSync, writeFileSync, renameSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { basename, join } from "node:path";
 import { homedir } from "node:os";
@@ -310,26 +310,280 @@ function readOptionalJson(filePath, maxBytes = 64 * 1024) {
   }
 }
 
-function readComputeState(root) {
+function findColabCli(nativeHome) {
+  const override = process.env.BYTE_COLAB_CLI;
+  if (typeof override === "string") {
+    const trimmed = override.trim();
+    if (!trimmed || trimmed === "none" || trimmed === "disabled" || trimmed === "0") return null;
+    return trimmed;
+  }
+  const home = nativeHome || homedir();
+  const candidates = [
+    join(home, ".local/bin/colab"),
+    "/opt/homebrew/bin/colab",
+    "/usr/local/bin/colab",
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  return null;
+}
+
+function execFilePromise(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: 9000, maxBuffer: 256 * 1024, ...opts }, (err, stdout, stderr) => {
+      resolve({ err, stdout: String(stdout || ""), stderr: String(stderr || "") });
+    });
+  });
+}
+
+function parseColabUsageOutput(text) {
+  const balMatch = text.match(/Current balance:\s*([0-9]+(?:\.[0-9]+)?)\s*compute units/i);
+  const rateMatch = text.match(/Usage rate:\s*([0-9]+(?:\.[0-9]+)?)\s*\/\s*hr/i);
+  const actMatch = text.match(/Active assignments:\s*([0-9]+)/i);
+  if (!balMatch && !rateMatch && !actMatch) return null;
+  return {
+    balanceCU: balMatch ? Number(balMatch[1]) : null,
+    usageRatePerHr: rateMatch ? Number(rateMatch[1]) : null,
+    activeAssignments: actMatch ? Number(actMatch[1]) : null,
+  };
+}
+
+function sanitizeGpuBadge(text) {
+  const m = String(text || "").match(/\b(H100|A100|L4|T4|V100|P100|TPU\s*v?[0-9-]*|CPU)\b/i);
+  return m ? m[1].toUpperCase().replace(/\s+/g, " ") : "GPU";
+}
+
+function parseColabSessionsOutput(text) {
+  const lines = String(text || "")
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const sessions = [];
+  for (const line of lines) {
+    if (
+      line.startsWith("[colab]") ||
+      line.startsWith("No active sessions") ||
+      line.startsWith("Error:") ||
+      /^[╭╰│─┌┐└┘├┤┬┴┼=\-\s]+$/.test(line) ||
+      /\bRun\s+'colab\s+update'/i.test(line) ||
+      /\benable_update_check\b/i.test(line)
+    ) {
+      continue;
+    }
+    const clean = line.replace(/[│┌┐└┘]/g, " ").replace(/\s+/g, " ").trim();
+    if (!clean || /^(ID|NAME|RUNTIME|SESSION)\b/i.test(clean)) continue;
+    if (/token|cookie|oauth|secret|bearer|password|https?:\/\//i.test(clean)) {
+      const stripped = clean.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+      if (!stripped) continue;
+      sessions.push({
+        id: stripped.split(/\s+/)[0].slice(0, 32),
+        name: stripped.slice(0, 64),
+        gpuType: sanitizeGpuBadge(stripped),
+        status: "running",
+        source: "live_cli",
+      });
+      continue;
+    }
+    sessions.push({
+      id: clean.split(/\s+/)[0].slice(0, 32),
+      name: clean.slice(0, 64),
+      gpuType: sanitizeGpuBadge(clean),
+      status: "running",
+      source: "live_cli",
+    });
+  }
+  return sessions.slice(0, 16);
+}
+
+async function probeColabLive(cliBin) {
+  const probedAt = new Date().toISOString();
+  if (!cliBin) return { ok: false, error: "colab CLI 未配置", probedAt };
+  const usageRes = await execFilePromise(cliBin, ["usage"]);
+  const usage = parseColabUsageOutput(`${usageRes.stdout}\n${usageRes.stderr}`);
+  if (!usage) {
+    return {
+      ok: false,
+      error: (usageRes.stderr || usageRes.err?.message || "无法读取 Colab 用量").trim().slice(0, 160),
+      probedAt,
+    };
+  }
+  let sessions = [];
+  if ((usage.activeAssignments ?? 0) > 0) {
+    const sessRes = await execFilePromise(cliBin, ["sessions"]);
+    sessions = parseColabSessionsOutput(`${sessRes.stdout}\n${sessRes.stderr}`);
+  }
+  return {
+    ok: true,
+    probedAt,
+    source: "live_cli",
+    ...usage,
+    sessions,
+  };
+}
+
+function readColabLocalSessions(nativeHome) {
+  const home = nativeHome || homedir();
+  const file = join(home, ".config/colab-cli/sessions.json");
+  try {
+    const st = lstatSync(file);
+    if (st.isSymbolicLink() || !st.isFile() || st.size > 128 * 1024) return [];
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.sessions) ? parsed.sessions : [];
+    const out = [];
+    for (const row of rows.slice(0, 16)) {
+      if (!row || typeof row !== "object") continue;
+      const rawId = row.id || row.endpoint || row.sessionId || row.name || "";
+      const id = String(rawId).replace(/[^a-zA-Z0-9_.:-]/g, "").slice(0, 48);
+      const name = String(row.name || row.label || id || "Colab Runtime").slice(0, 64);
+      const gpuRaw = row.gpuType || row.accelerator || row.variant || row.machineType || "";
+      const status = String(row.status || row.state || "active").slice(0, 24);
+      const startedAt = row.startedAt || row.createdAt ? String(row.startedAt || row.createdAt) : null;
+      if (!id && !name) continue;
+      out.push({
+        id: id || name,
+        name,
+        gpuType: gpuRaw ? sanitizeGpuBadge(String(gpuRaw)) : sanitizeGpuBadge(name),
+        status,
+        startedAt,
+        source: "local_session_cache",
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function humanizePlanKey(key) {
+  return String(key || "parallel_plan")
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .slice(0, 48);
+}
+
+function readQueuedComputePlans(root) {
+  const items = [];
+  const coordDir = join(root, ".byte-os/coordination");
+  try {
+    const st = lstatSync(coordDir);
+    if (!st.isSymbolicLink() && st.isDirectory()) {
+      const planFiles = readdirSync(coordDir)
+        .filter((f) => f.includes("parallel-plan") && f.endsWith(".json"))
+        .sort()
+        .reverse();
+      if (planFiles.length) {
+        const planDoc = readOptionalJson(join(coordDir, planFiles[0]), 64 * 1024);
+        const plans = planDoc?.plans && typeof planDoc.plans === "object" && !Array.isArray(planDoc.plans) ? planDoc.plans : null;
+        if (plans) {
+          for (const [key, p] of Object.entries(plans).slice(0, 6)) {
+            if (!p || typeof p !== "object") continue;
+            items.push({
+              key: String(key),
+              label: p.label ? String(p.label) : humanizePlanKey(key),
+              totalShards: Number.isFinite(Number(p.total_shards)) ? Number(p.total_shards) : null,
+              cloudWorkers: Number.isFinite(Number(p.cloud_workers)) ? Number(p.cloud_workers) : null,
+              localGpus: Number.isFinite(Number(p.local_gpus)) ? Number(p.local_gpus) : null,
+              estimatedTotalCU: Number.isFinite(Number(p.estimated_total_cu)) ? Number(p.estimated_total_cu) : null,
+              estimatedWallMinutes: Number.isFinite(Number(p.estimated_wall_minutes)) ? Number(p.estimated_wall_minutes) : null,
+              speedupFactor: Number.isFinite(Number(p.speedup_factor)) ? Number(p.speedup_factor) : null,
+              status: p.status ? String(p.status) : "ready_after_gate",
+              sourceFile: planFiles[0],
+            });
+          }
+        }
+      }
+    }
+  } catch {
+    // Optional coordination directory.
+  }
+  const queueDoc = readOptionalJson(join(root, ".byte-os/compute-queue.json"), 32 * 1024);
+  if (Array.isArray(queueDoc?.plans)) {
+    for (const p of queueDoc.plans.slice(0, 6)) {
+      if (!p || typeof p !== "object") continue;
+      items.push({
+        key: String(p.key || p.id || "queued"),
+        label: String(p.label || p.title || p.key || "Queued Plan"),
+        totalShards: Number.isFinite(Number(p.totalShards)) ? Number(p.totalShards) : null,
+        cloudWorkers: Number.isFinite(Number(p.cloudWorkers)) ? Number(p.cloudWorkers) : null,
+        localGpus: Number.isFinite(Number(p.localGpus)) ? Number(p.localGpus) : null,
+        estimatedTotalCU: Number.isFinite(Number(p.estimatedTotalCU)) ? Number(p.estimatedTotalCU) : null,
+        estimatedWallMinutes: Number.isFinite(Number(p.estimatedWallMinutes)) ? Number(p.estimatedWallMinutes) : null,
+        speedupFactor: Number.isFinite(Number(p.speedupFactor)) ? Number(p.speedupFactor) : null,
+        status: p.status ? String(p.status) : "queued",
+        sourceFile: "compute-queue.json",
+      });
+    }
+  }
+  return items.slice(0, 6);
+}
+
+function readComputeState(root, nativeHome = null, liveColab = null) {
   const data = readOptionalJson(join(root, ".byte-os/compute-lease.json"), 64 * 1024);
   if (!data) return null;
   const g0 = data.gpu0 && typeof data.gpu0 === "object" ? data.gpu0 : null;
   const g1 = data.gpu1 && typeof data.gpu1 === "object" ? data.gpu1 : null;
   const cb = data.colab && typeof data.colab === "object" ? data.colab : null;
   const allLeases = Array.isArray(cb?.leases) ? cb.leases : [];
+  const nowMs = Date.now();
   const activeLeases = allLeases
     .filter((l) => l && typeof l === "object" && l.status === "active")
     .slice(0, 12)
+    .map((l) => {
+      const startedMs = l.startedAt ? Date.parse(String(l.startedAt)) : NaN;
+      const elapsedMinutes = Number.isFinite(startedMs) ? Math.max(0, Math.round((nowMs - startedMs) / 60000)) : null;
+      return {
+        id: String(l.id || ""),
+        owner: l.owner ? String(l.owner) : null,
+        topic: l.topic ? String(l.topic) : null,
+        taskId: l.taskId ? String(l.taskId) : null,
+        gpuType: l.gpuType ? String(l.gpuType) : null,
+        budgetCapCU: Number.isFinite(Number(l.budgetCapCU)) ? Number(l.budgetCapCU) : null,
+        note: l.note ? String(l.note) : null,
+        startedAt: l.startedAt ? String(l.startedAt) : null,
+        elapsedMinutes,
+      };
+    });
+  const recentLeases = allLeases
+    .filter((l) => l && typeof l === "object" && l.status === "released")
+    .sort((a, b) => Date.parse(String(b.releasedAt || b.startedAt || 0)) - Date.parse(String(a.releasedAt || a.startedAt || 0)))
+    .slice(0, 3)
     .map((l) => ({
       id: String(l.id || ""),
       owner: l.owner ? String(l.owner) : null,
       topic: l.topic ? String(l.topic) : null,
-      taskId: l.taskId ? String(l.taskId) : null,
       gpuType: l.gpuType ? String(l.gpuType) : null,
-      budgetCapCU: Number.isFinite(Number(l.budgetCapCU)) ? Number(l.budgetCapCU) : null,
-      note: l.note ? String(l.note) : null,
-      startedAt: l.startedAt ? String(l.startedAt) : null,
+      releasedAt: l.releasedAt ? String(l.releasedAt) : null,
+      releaseNote: l.releaseNote ? String(l.releaseNote) : null,
     }));
+  const localSessions = readColabLocalSessions(nativeHome);
+  const liveSessionsRaw = Array.isArray(liveColab?.sessions) ? liveColab.sessions : [];
+  const sessionById = new Map();
+  for (const s of [...liveSessionsRaw, ...localSessions]) {
+    if (!s?.id || sessionById.has(s.id)) continue;
+    sessionById.set(s.id, s);
+  }
+  const liveSessions = [...sessionById.values()].slice(0, 16);
+  const queuedPlans = readQueuedComputePlans(root);
+  const hasLiveUsage = Boolean(liveColab?.ok);
+  const balanceCU =
+    hasLiveUsage && Number.isFinite(Number(liveColab.balanceCU))
+      ? Number(liveColab.balanceCU)
+      : Number.isFinite(Number(cb?.balanceCU))
+        ? Number(cb.balanceCU)
+        : null;
+  const usageRatePerHr =
+    hasLiveUsage && Number.isFinite(Number(liveColab.usageRatePerHr))
+      ? Number(liveColab.usageRatePerHr)
+      : Number.isFinite(Number(cb?.usageRatePerHr))
+        ? Number(cb.usageRatePerHr)
+        : null;
+  const activeAssignments =
+    hasLiveUsage && Number.isFinite(Number(liveColab.activeAssignments))
+      ? Number(liveColab.activeAssignments)
+      : Number.isFinite(Number(cb?.activeAssignments))
+        ? Number(cb.activeAssignments)
+        : activeLeases.length;
   return {
     updatedAt: data.updatedAt ? String(data.updatedAt) : null,
     priority: data.priority ? String(data.priority) : null,
@@ -350,18 +604,23 @@ function readComputeState(root) {
           note: g1.note ? String(g1.note) : null,
         }
       : null,
-    colab: cb
-      ? {
-          balanceCU: Number.isFinite(Number(cb.balanceCU)) ? Number(cb.balanceCU) : null,
-          usageRatePerHr: Number.isFinite(Number(cb.usageRatePerHr)) ? Number(cb.usageRatePerHr) : null,
-          activeAssignments: Number.isFinite(Number(cb.activeAssignments))
-            ? Number(cb.activeAssignments)
-            : activeLeases.length,
-          lastCheckedAt: cb.lastCheckedAt ? String(cb.lastCheckedAt) : null,
-          activeLeases,
-          totalLeases: allLeases.length,
-        }
-      : null,
+    colab:
+      cb || hasLiveUsage || liveSessions.length || queuedPlans.length
+        ? {
+            balanceCU,
+            usageRatePerHr,
+            activeAssignments,
+            lastCheckedAt: cb?.lastCheckedAt ? String(cb.lastCheckedAt) : null,
+            probedAt: liveColab?.probedAt || cb?.lastCheckedAt || null,
+            probeSource: hasLiveUsage ? "live_cli" : "lease_file",
+            probeError: liveColab && liveColab.ok === false ? liveColab.error || null : null,
+            activeLeases,
+            recentLeases,
+            liveSessions,
+            queuedPlans,
+            totalLeases: allLeases.length,
+          }
+        : null,
   };
 }
 
@@ -633,7 +892,42 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
   let lastStateSig = "";
   let lastRoomsSig = "";
   let pollTimer = null;
+  let colabTimer = null;
   let roomsPublished = false;
+  let liveColabCache = null;
+  let lastColabProbeAtMs = 0;
+  let colabProbeInFlight = null;
+
+  async function refreshColabLive({ force = false, broadcastChange = true } = {}) {
+    const cliBin = findColabCli(nativeHome);
+    if (!cliBin) {
+      return { ok: true, probed: false, source: "lease_file" };
+    }
+    const now = Date.now();
+    if (!force && liveColabCache && now - lastColabProbeAtMs < 5000) {
+      return { ok: Boolean(liveColabCache.ok), probed: false, source: liveColabCache.source || "live_cli", cache: liveColabCache };
+    }
+    if (colabProbeInFlight) return colabProbeInFlight;
+    colabProbeInFlight = (async () => {
+      try {
+        const res = await probeColabLive(cliBin);
+        liveColabCache = res;
+        lastColabProbeAtMs = Date.now();
+        if (broadcastChange && resolvedRoot) {
+          const next = buildState();
+          const sig = stateSignature(next);
+          if (sig !== lastStateSig) {
+            lastStateSig = sig;
+            broadcast("state", next);
+          }
+        }
+        return { ok: res.ok, probed: true, source: res.ok ? "live_cli" : "lease_file", error: res.error || null };
+      } finally {
+        colabProbeInFlight = null;
+      }
+    })();
+    return colabProbeInFlight;
+  }
 
   const readRoomsSig = () => {
     if (!configDir) return "";
@@ -716,7 +1010,7 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
         ready: roomsPublished && programState.status !== "invalid" && programState.status !== "none",
         configPath: configDir,
       },
-      compute: readComputeState(resolvedRoot),
+      compute: readComputeState(resolvedRoot, nativeHome, liveColabCache),
       health: readHealthState(resolvedRoot),
       attention: readAttentionState(resolvedRoot),
       quota: readQuotaState(resolvedRoot),
@@ -753,8 +1047,12 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
             gpu0Owner: state.compute.gpu0?.owner,
             gpu1: state.compute.gpu1?.status,
             balanceCU: state.compute.colab?.balanceCU,
+            usageRatePerHr: state.compute.colab?.usageRatePerHr,
             activeAssignments: state.compute.colab?.activeAssignments,
+            probedAt: state.compute.colab?.probedAt,
             activeLeaseIds: (state.compute.colab?.activeLeases || []).map((l) => l.id),
+            liveSessionIds: (state.compute.colab?.liveSessions || []).map((s) => `${s.id}:${s.gpuType}`),
+            queuedPlanKeys: (state.compute.colab?.queuedPlans || []).map((p) => p.key),
           }
         : null,
       health: state.health
@@ -1020,6 +1318,29 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
         return sendJson(res, 200, { ok: true, pulse: out.pulse, health: next.health });
       }
 
+      if (url.pathname === "/api/compute/refresh") {
+        if (!resolvedRoot) {
+          return sendJson(res, 404, { error: "未打开项目" });
+        }
+        if (req.method !== "POST") {
+          return sendJson(res, 405, { error: "仅支持 POST" });
+        }
+        const probe = await refreshColabLive({ force: true, broadcastChange: false });
+        const next = buildState();
+        const sig = stateSignature(next);
+        if (sig !== lastStateSig) {
+          lastStateSig = sig;
+          broadcast("state", next);
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          probed: Boolean(probe?.probed),
+          source: probe?.source || next.compute?.colab?.probeSource || "lease_file",
+          error: probe?.error || null,
+          compute: next.compute,
+        });
+      }
+
       if (req.method === "GET" && url.pathname === "/api/events") {
         setSecurityHeaders(res);
         res.writeHead(200, {
@@ -1055,6 +1376,17 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
       } catch {
         roomsPublished = false;
       }
+    }
+    if (resolvedRoot && !colabTimer && findColabCli(nativeHome)) {
+      const initProbe = setTimeout(() => {
+        if (!closing) refreshColabLive({ force: true, broadcastChange: true }).catch(() => {});
+      }, 250);
+      initProbe.unref?.();
+      colabTimer = setInterval(() => {
+        if (closing) return;
+        refreshColabLive({ force: true, broadcastChange: true }).catch(() => {});
+      }, 60000);
+      colabTimer.unref?.();
     }
     if (resolvedRoot && !pollTimer) {
       pollTimer = setInterval(() => {
@@ -1095,6 +1427,10 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = null;
+    }
+    if (colabTimer) {
+      clearInterval(colabTimer);
+      colabTimer = null;
     }
     rooms?.shutdown();
     for (const res of sseClients) {

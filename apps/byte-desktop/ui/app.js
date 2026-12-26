@@ -65,6 +65,7 @@ const state = {
   studioSelectedId: null,
   showComputeDetail: false,
   showHealthDetail: false,
+  computeRefreshBusy: false,
   hygieneBusy: false,
   attentionOpen: false,
   quotaEditOpen: false,
@@ -283,6 +284,32 @@ function renderAttentionPopover() {
       }),
     ),
   );
+}
+
+async function refreshComputeState() {
+  if (state.computeRefreshBusy) return;
+  state.computeRefreshBusy = true;
+  if (state.tab === "overview") renderInspector();
+  try {
+    const res = await api("/api/compute/refresh", { method: "POST", body: JSON.stringify({}) });
+    if (res?.compute) {
+      state.app = { ...state.app, compute: res.compute };
+    }
+    const cb = res?.compute?.colab;
+    const cuText = cb?.balanceCU != null ? `${cb.balanceCU.toFixed(2)} CU` : "已更新";
+    const act = cb?.activeAssignments ?? 0;
+    const rate = cb?.usageRatePerHr != null ? `${Number(cb.usageRatePerHr).toFixed(2)}/h` : "";
+    toast(res?.probed ? `Colab 实探：${cuText} · ${act} 卡活跃${rate ? ` (${rate})` : ""}` : `已刷新本地算力账本：${cuText}`);
+  } catch (err) {
+    toast(err.message || "算力刷新失败");
+  } finally {
+    state.computeRefreshBusy = false;
+    syncStudio();
+    if (state.tab === "overview") {
+      renderInspector();
+      renderOverview();
+    }
+  }
 }
 
 async function runHygieneCheck() {
@@ -991,25 +1018,170 @@ function renderInspector() {
   const project = state.app?.project;
   if (!project) return;
 
-  // Section 1: Compute & Resources (mirrors Codex "更改")
+  // Section 1: Compute & Resources (mirrors Codex "更改" + live Colab board)
   const compute = state.app?.compute;
   if (compute) {
-    const colabCU = compute.colab?.balanceCU;
-    const colabActive = compute.colab?.activeAssignments || 0;
+    const colab = compute.colab || {};
+    const colabCU = colab.balanceCU;
+    const colabActive = colab.activeAssignments || 0;
+    const usageRate = Number(colab.usageRatePerHr || 0);
+    const activeLeases = Array.isArray(colab.activeLeases) ? colab.activeLeases : [];
+    const liveSessions = Array.isArray(colab.liveSessions) ? colab.liveSessions : [];
+    const queuedPlans = Array.isArray(colab.queuedPlans) ? colab.queuedPlans : [];
+    const recentLeases = Array.isArray(colab.recentLeases) ? colab.recentLeases : [];
+    const hasColabRunning = colabActive > 0 || activeLeases.length > 0 || liveSessions.length > 0;
     const g0Leased = compute.gpu0?.status === "leased";
     const g1Locked = compute.gpu1?.status === "reserved_colleague_forbidden";
+
     const card = el(
       "div",
       { className: "ins-card" },
       el(
         "div",
         { className: "ins-row" },
-        el("span", { className: "ins-kpi tabular", textContent: colabCU != null ? `${colabCU.toFixed(1)} CU` : "就绪" }),
-        el("span", { className: "tag", textContent: colabActive > 0 ? `${colabActive} 卡活跃` : "Colab 余额" }),
+        el(
+          "div",
+          { className: "colab-kpi-wrap" },
+          el("span", { className: "ins-kpi tabular", textContent: colabCU != null ? `${colabCU.toFixed(1)} CU` : "就绪" }),
+          el("span", {
+            className: `colab-rate tabular${hasColabRunning ? " running" : ""}`,
+            textContent: hasColabRunning
+              ? `${Math.max(colabActive, activeLeases.length, liveSessions.length)} 卡运行 · ${usageRate.toFixed(2)} CU/h`
+              : "Colab 余额 · 0 卡活跃",
+          }),
+        ),
+        el("button", {
+          type: "button",
+          className: "text-btn",
+          disabled: state.computeRefreshBusy,
+          textContent: state.computeRefreshBusy ? "探测中…" : "刷新",
+          title: colab.probedAt ? `最近探针：${relativeTime(colab.probedAt)} (${colab.probeSource === "live_cli" ? "Colab 实测" : "租约账本"})` : "立即探测 Colab 活跃算力",
+          onclick: () => refreshComputeState(),
+        }),
       ),
+    );
+
+    // Colab Live Compute Board
+    const board = el(
+      "div",
+      { className: "colab-board" },
       el(
         "div",
-        { className: "ins-row" },
+        { className: "colab-board-head" },
+        el(
+          "span",
+          { className: "ins-row-left" },
+          el("span", { className: "status-dot", dataset: { tone: hasColabRunning ? "ok" : "idle" } }),
+          el("span", { className: "colab-board-title", textContent: "Colab 实时调用" }),
+        ),
+        el("span", {
+          className: "colab-probe-tag tabular",
+          textContent: colab.probeSource === "live_cli" ? `实探 ${colab.probedAt ? relativeTime(colab.probedAt) : "就绪"}` : "本地账本",
+        }),
+      ),
+    );
+
+    if (activeLeases.length || liveSessions.length) {
+      const seenLabels = new Set();
+      for (const l of activeLeases.slice(0, 4)) {
+        const gpuLabel = String(l.gpuType || "GPU").split(/[(\s]/)[0] || "GPU";
+        const ownerText = [l.owner || "未署名", l.topic ? `课题 ${l.topic}` : null].filter(Boolean).join(" · ");
+        const metaParts = [];
+        if (l.budgetCapCU != null) metaParts.push(`≤${l.budgetCapCU} CU`);
+        if (l.elapsedMinutes != null) metaParts.push(`${l.elapsedMinutes}m`);
+        seenLabels.add(l.id);
+        board.append(
+          el(
+            "div",
+            { className: "colab-item", title: l.note || l.id },
+            el(
+              "div",
+              { className: "colab-item-top" },
+              el("span", { className: "colab-item-left" }, el("span", { className: "colab-badge running", textContent: gpuLabel }), el("span", { className: "colab-owner", textContent: ownerText })),
+              el("span", { className: "colab-meta tabular", textContent: metaParts.join(" · ") || "运行中" }),
+            ),
+            l.note ? el("div", { className: "colab-note", textContent: l.note }) : null,
+          ),
+        );
+      }
+      for (const s of liveSessions.slice(0, 4)) {
+        if (seenLabels.has(s.id)) continue;
+        board.append(
+          el(
+            "div",
+            { className: "colab-item", title: s.name || s.id },
+            el(
+              "div",
+              { className: "colab-item-top" },
+              el("span", { className: "colab-item-left" }, el("span", { className: "colab-badge running", textContent: s.gpuType || "GPU" }), el("span", { className: "colab-owner", textContent: s.name || s.id })),
+              el("span", { className: "colab-meta tabular", textContent: s.status || "running" }),
+            ),
+          ),
+        );
+      }
+    } else if (colabActive > 0) {
+      board.append(
+        el(
+          "div",
+          { className: "colab-item" },
+          el(
+            "div",
+            { className: "colab-item-top" },
+            el("span", { className: "colab-item-left" }, el("span", { className: "colab-badge running", textContent: "ACTIVE" }), el("span", { className: "colab-owner", textContent: `${colabActive} 台远端实例运行中` })),
+            el("span", { className: "colab-meta tabular", textContent: `${usageRate.toFixed(2)} CU/h` }),
+          ),
+        ),
+      );
+    } else {
+      board.append(el("div", { className: "colab-empty", textContent: "当前无云端卡运行（待编辑放行后并行发车）" }));
+    }
+
+    if (queuedPlans.length) {
+      const qWrap = el("div", { className: "colab-queue" }, el("div", { className: "colab-queue-title", textContent: "待发车并行队列" }));
+      for (const p of queuedPlans.slice(0, 3)) {
+        const workersText = [
+          p.cloudWorkers != null ? `${p.cloudWorkers}卡Colab` : null,
+          p.localGpus != null && p.localGpus > 0 ? `GPU0` : null,
+        ]
+          .filter(Boolean)
+          .join("+");
+        const estText = [
+          p.speedupFactor != null ? `${p.speedupFactor}×` : null,
+          p.estimatedTotalCU != null ? `~${p.estimatedTotalCU} CU` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        qWrap.append(
+          el(
+            "div",
+            { className: "colab-plan-row", title: `${p.label} (${p.totalShards ?? "?"} 分片, 约 ${p.estimatedWallMinutes ?? "?"} 分钟)` },
+            el("span", { className: "colab-plan-name", textContent: p.label }),
+            el("span", { className: "colab-plan-meta tabular", textContent: [workersText, estText].filter(Boolean).join(" · ") }),
+          ),
+        );
+      }
+      board.append(qWrap);
+    }
+
+    if (!hasColabRunning && recentLeases.length) {
+      const last = recentLeases[0];
+      const gpuShort = String(last.gpuType || "GPU").split(/[(\s]/)[0] || "GPU";
+      board.append(
+        el("div", {
+          className: "colab-recent",
+          title: last.releaseNote || last.id,
+          textContent: `最近核销：${last.owner || "—"} · ${gpuShort}${last.releasedAt ? ` · ${relativeTime(last.releasedAt)}` : ""}`,
+        }),
+      );
+    }
+
+    card.append(
+      el("div", { className: "ins-divider" }),
+      board,
+      el("div", { className: "ins-divider" }),
+      el(
+        "div",
+        { className: "ins-row", title: compute.gpu0?.note || "" },
         el("span", { className: "ins-row-left" }, el("span", { className: "status-dot", dataset: { tone: g0Leased ? "warn" : "ok" } }), el("span", { textContent: "GPU 0" })),
         el("span", { className: "tag", textContent: g0Leased ? compute.gpu0.owner || "占用" : "空闲" }),
       ),
@@ -1382,6 +1554,8 @@ function renderOverview() {
       if (state.showComputeDetail) {
         const det = el("div", { className: "hud-detail" });
         const leases = compute.colab?.activeLeases || [];
+        const sessions = compute.colab?.liveSessions || [];
+        const plans = compute.colab?.queuedPlans || [];
         if (leases.length) {
           for (const l of leases) {
             det.append(
@@ -1393,8 +1567,29 @@ function renderOverview() {
               ),
             );
           }
+        } else if (sessions.length) {
+          for (const s of sessions) {
+            det.append(
+              el(
+                "div",
+                { className: "hud-row" },
+                el("span", { className: "hud-row-title", textContent: `${s.name || s.id} (${s.gpuType || "GPU"})` }),
+                el("span", { className: "tabular", textContent: s.status || "running" }),
+              ),
+            );
+          }
         } else {
-          det.append(el("div", { textContent: "当前无活跃 Colab 租约。" }));
+          det.append(el("div", { textContent: `当前无活跃 Colab 租约（速率 ${Number(compute.colab?.usageRatePerHr || 0).toFixed(2)} CU/h）。` }));
+        }
+        for (const p of plans.slice(0, 2)) {
+          det.append(
+            el(
+              "div",
+              { className: "hud-row" },
+              el("span", { className: "hud-row-title", textContent: `待发车：${p.label}` }),
+              el("span", { className: "tabular", textContent: `${p.cloudWorkers ?? "?"}卡+${p.localGpus ?? 0}卡 · ~${p.estimatedTotalCU ?? "?"} CU` }),
+            ),
+          );
         }
         if (compute.gpu0) {
           det.append(
