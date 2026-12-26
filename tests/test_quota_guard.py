@@ -145,6 +145,131 @@ class TestQuotaGuard(unittest.TestCase):
         r5 = quota_guard.trigger_fallback(self.root, harness="codex", activate=False)
         self.assertEqual(r5["activeFallbacks"], [])
 
+    def test_probe_codex_rollout_reads_remaining_and_triggers_failover(self) -> None:
+        sess_dir = self.root / "codex_sessions" / "2026" / "12" / "27"
+        sess_dir.mkdir(parents=True, exist_ok=True)
+        rollout = sess_dir / "rollout-a.jsonl"
+        rollout.write_text(
+            json.dumps({"payload": {"rate_limits": {"primary": {"used_percent": 94.0, "resets_at": 1798868388}, "plan_type": "prolite"}}}) + "\n",
+            encoding="utf-8",
+        )
+        p1 = quota_guard.probe_harness_quota("codex", codex_sessions_dir=self.root / "codex_sessions")
+        self.assertTrue(p1["ok"])
+        self.assertEqual(p1["remainingPct"], 6.0)
+        self.assertFalse(p1["rateLimitReached"])
+
+        # Explicit rate_limit_reached signal forces 0.0%
+        rollout.write_text(
+            json.dumps({"payload": {"rate_limits": {"primary": {"used_percent": 80.0}, "rate_limit_reached_type": "usage_limit_reached"}}}) + "\n",
+            encoding="utf-8",
+        )
+        p2 = quota_guard.probe_harness_quota("codex", codex_sessions_dir=self.root / "codex_sessions")
+        self.assertTrue(p2["ok"])
+        self.assertEqual(p2["remainingPct"], 0.0)
+        self.assertTrue(p2["rateLimitReached"])
+
+    def test_pause_harness_and_failover_rewrites_program_lanes_and_recovers(self) -> None:
+        prog = {
+            "version": 1,
+            "status": "active",
+            "lead": "antigravity:app:lead",
+            "objective": "test",
+            "policy": "policy.md",
+            "lanes": [
+                {"id": "ag", "owner": "antigravity:app:ag1", "title": "AG1", "dir": "ag", "handoff": "h-ag", "requestSha256": "a" * 64},
+                {"id": "t3", "owner": "antigravity:app:t3", "title": "T3", "dir": "t3", "handoff": "h-t3", "requestSha256": "b" * 64},
+                {"id": "t7", "owner": "codex:app:t7", "title": "T7", "dir": "t1c", "handoff": "h-t7", "requestSha256": "c" * 64},
+                {"id": "t8", "owner": "codex:app:t8", "title": "T8", "dir": "t8", "handoff": "h-t8", "requestSha256": "d" * 64},
+                {"id": "editor", "owner": "codex:app:ed", "title": "ED", "dir": "editor", "handoff": "h-ed", "requestSha256": "e" * 64},
+            ],
+            "pausedLanes": [
+                {
+                    "id": "editor2",
+                    "owner": "antigravity:app:ed2",
+                    "mode": "paused",
+                    "title": "ED2",
+                    "history": {"handoff": "h-ed2", "dir": "editor2", "requestSha256": "f" * 64},
+                }
+            ],
+        }
+        (self.root / ".byte-os" / "program.json").write_text(json.dumps(prog), encoding="utf-8")
+
+        quota_guard.configure_project(self.root, enabled=True, sets=["codex=0"], action="pause_harness_and_failover")
+        quota_guard.set_failover_route(
+            self.root,
+            harness="codex",
+            from_lane="editor",
+            from_session="codex:app:ed",
+            to_lane="editor2",
+            to_session="antigravity:app:ed2",
+            to_label="反重力编辑 2",
+            action="activate_and_handover",
+            handoff_doc=".byte-os/handoffs/editor2-v63-rubric-handoff.md",
+            trigger_pct=8.0,
+            inherit_dir=True,
+            preserve_rules=True,
+        )
+        quota_guard.set_failover_route(
+            self.root,
+            harness="codex",
+            from_lane="t7",
+            from_session="codex:app:t7",
+            to_lane="ag",
+            to_session="antigravity:app:ag1",
+            action="absorb_into_active",
+            trigger_pct=8.0,
+            note="take over t7",
+        )
+        quota_guard.set_failover_route(
+            self.root,
+            harness="codex",
+            from_lane="t8",
+            from_session="codex:app:t8",
+            to_lane="t3",
+            to_session="antigravity:app:t3",
+            action="absorb_into_active",
+            trigger_pct=8.0,
+        )
+
+        sess_dir = self.root / "codex_sessions" / "2026" / "12" / "27"
+        sess_dir.mkdir(parents=True, exist_ok=True)
+        (sess_dir / "rollout-a.jsonl").write_text(
+            json.dumps({"payload": {"rate_limits": {"primary": {"used_percent": 94.0}}}}) + "\n",
+            encoding="utf-8",
+        )
+        res = quota_guard.probe_project(self.root, harnesses=["codex"], apply=True, codex_sessions_dir=self.root / "codex_sessions")
+        self.assertEqual(self._program_status(), "active")
+        self.assertFalse(res["paused"])
+        self.assertEqual(len(res["activeFailovers"]), 1)
+
+        after = json.loads((self.root / ".byte-os" / "program.json").read_text(encoding="utf-8"))
+        lane_ids = [l["id"] for l in after["lanes"]]
+        paused_ids = [p["id"] for p in after["pausedLanes"]]
+        self.assertEqual(sorted(lane_ids), ["ag", "editor2", "t3"])
+        self.assertEqual(sorted(paused_ids), ["editor", "t7", "t8"])
+        ed2 = next(l for l in after["lanes"] if l["id"] == "editor2")
+        self.assertEqual(ed2["dir"], "editor")
+        self.assertEqual(ed2["preservedRulesDoc"], ".byte-os/handoffs/editor2-v63-rubric-handoff.md")
+        self.assertTrue(ed2["activatedByQuotaGuard"])
+        ag = next(l for l in after["lanes"] if l["id"] == "ag")
+        self.assertEqual(ag["absorbedLanes"][0]["fromLane"], "t7")
+
+        # Watchdog surfaces QUOTA_FAILOVER_ACTIVE
+        wd = watchdog.check_project(self.root, write_attention=False)
+        self.assertIn("QUOTA_FAILOVER_ACTIVE", {a["kind"] for a in wd["alerts"]})
+
+        # Recover when quota resets above threshold
+        (sess_dir / "rollout-a.jsonl").write_text(
+            json.dumps({"payload": {"rate_limits": {"primary": {"used_percent": 15.0}}}}) + "\n",
+            encoding="utf-8",
+        )
+        rec = quota_guard.probe_project(self.root, harnesses=["codex"], apply=True, codex_sessions_dir=self.root / "codex_sessions")
+        self.assertEqual(rec["activeFailovers"], [])
+        restored = json.loads((self.root / ".byte-os" / "program.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(l["id"] for l in restored["lanes"]), ["ag", "editor", "t3", "t7", "t8"])
+        self.assertEqual([p["id"] for p in restored["pausedLanes"]], ["editor2"])
+        self.assertNotIn("absorbedLanes", next(l for l in restored["lanes"] if l["id"] == "ag"))
+
 
 if __name__ == "__main__":
     unittest.main()

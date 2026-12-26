@@ -757,12 +757,15 @@ function ackAttentionItem(root, itemId) {
 }
 
 function readQuotaState(root) {
-  const data = readOptionalJson(join(root, ".byte-os/quota-guard.json"), 32 * 1024);
+  const data = readOptionalJson(join(root, ".byte-os/quota-guard.json"), 64 * 1024);
   if (!data || data.schema !== 1 || typeof data.harnesses !== "object" || !data.harnesses) {
     return null;
   }
   const harnesses = {};
   const activeFallbacks = [];
+  const activeFailovers = [];
+  const fsState = data.failoverState && typeof data.failoverState === "object" ? data.failoverState : {};
+  const pausedSnaps = fsState.pausedLaneSnapshots && typeof fsState.pausedLaneSnapshots === "object" ? fsState.pausedLaneSnapshots : {};
   for (const [k, v] of Object.entries(data.harnesses)) {
     if (!v || typeof v !== "object") continue;
     let fallback = null;
@@ -780,6 +783,35 @@ function readQuotaState(root) {
         activeFallbacks.push({ harness: String(k), ...fallback });
       }
     }
+    let failoverPolicy = null;
+    if (v.failoverPolicy && typeof v.failoverPolicy === "object" && Array.isArray(v.failoverPolicy.routes)) {
+      const routes = v.failoverPolicy.routes
+        .filter((r) => r && typeof r === "object" && typeof r.fromLane === "string")
+        .map((r) => ({
+          fromLane: String(r.fromLane),
+          fromSession: r.fromSession ? String(r.fromSession) : null,
+          toLane: r.toLane ? String(r.toLane) : null,
+          toSession: r.toSession ? String(r.toSession) : null,
+          toLabel: r.toLabel ? String(r.toLabel) : null,
+          action: r.action ? String(r.action) : "activate_and_handover",
+          preserveRules: r.preserveRules !== false,
+          handoffDoc: r.handoffDoc ? String(r.handoffDoc) : null,
+          inheritDir: !!r.inheritDir,
+          note: r.note ? String(r.note) : null,
+        }));
+      failoverPolicy = {
+        triggerPct: Number.isFinite(Number(v.failoverPolicy.triggerPct)) ? Number(v.failoverPolicy.triggerPct) : 8,
+        mode: v.failoverPolicy.mode ? String(v.failoverPolicy.mode) : "pause_harness_and_failover",
+        activated: !!v.failoverPolicy.activated,
+        activatedAt: v.failoverPolicy.activatedAt ? String(v.failoverPolicy.activatedAt) : null,
+        reason: v.failoverPolicy.reason ? String(v.failoverPolicy.reason) : null,
+        routes,
+      };
+      if (data.enabled && failoverPolicy.activated) {
+        const hSnaps = pausedSnaps[k] && typeof pausedSnaps[k] === "object" ? Object.keys(pausedSnaps[k]) : [];
+        activeFailovers.push({ harness: String(k), pausedLanes: hSnaps, ...failoverPolicy });
+      }
+    }
     harnesses[String(k)] = {
       minRemainingPct: Number.isFinite(Number(v.minRemainingPct)) ? Number(v.minRemainingPct) : 20,
       currentRemainingPct:
@@ -789,6 +821,7 @@ function readQuotaState(root) {
       lastCheckedAt: v.lastCheckedAt ? String(v.lastCheckedAt) : null,
       source: v.source ? String(v.source) : null,
       fallback,
+      failoverPolicy,
     };
   }
   const ps = data.pauseState && typeof data.pauseState === "object" ? data.pauseState : {};
@@ -798,6 +831,12 @@ function readQuotaState(root) {
     updatedAt: data.updatedAt ? String(data.updatedAt) : null,
     harnesses,
     activeFallbacks,
+    activeFailovers,
+    failoverState: {
+      pausedLanesByHarness: Object.fromEntries(
+        Object.entries(pausedSnaps).map(([hk, hv]) => [hk, hv && typeof hv === "object" ? Object.keys(hv) : []]),
+      ),
+    },
     pauseState: {
       paused: !!ps.paused,
       reason: ps.reason ? String(ps.reason) : null,
@@ -1073,6 +1112,7 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
             paused: state.quota.pauseState?.paused,
             reason: state.quota.pauseState?.reason,
             updatedAt: state.quota.updatedAt,
+            activeFailovers: (state.quota.activeFailovers || []).map((f) => `${f.harness}:${(f.pausedLanes || []).join(",")}`),
             harnesses: Object.entries(state.quota.harnesses || {}).map(([k, v]) => [
               k,
               v.minRemainingPct,
@@ -1277,6 +1317,35 @@ export function createDesktopServer({ root = null, nativeHome, dataHome, secret 
           const activate = body.activate !== false;
           args = [
             "fallback",
+            "--project",
+            resolvedRoot,
+            "--harness",
+            harness,
+            ...(activate ? [] : ["--deactivate"]),
+            "--json",
+          ];
+        } else if (op === "probe") {
+          const harness = String(body.harness || "codex").trim().toLowerCase();
+          if (!/^[a-z][a-z0-9_-]{0,31}$/.test(harness)) {
+            return sendJson(res, 400, { error: "harness 名称无效" });
+          }
+          args = [
+            "probe",
+            "--project",
+            resolvedRoot,
+            "--harness",
+            harness,
+            "--apply",
+            "--json",
+          ];
+        } else if (op === "trigger_failover") {
+          const harness = String(body.harness || "").trim().toLowerCase();
+          if (!/^[a-z][a-z0-9_-]{0,31}$/.test(harness)) {
+            return sendJson(res, 400, { error: "harness 名称无效" });
+          }
+          const activate = body.activate !== false;
+          args = [
+            "trigger-failover",
             "--project",
             resolvedRoot,
             "--harness",

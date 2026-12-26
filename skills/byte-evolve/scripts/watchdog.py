@@ -310,6 +310,22 @@ def check_project(
                     detail=f"{fb.get('reason') or '已切换'} | 规范: {fb.get('handoffDoc') or '见配置'}",
                 )
             )
+    if q_res.get("enabled") and q_res.get("activeFailovers"):
+        for fo in q_res.get("activeFailovers") or []:
+            route_desc = ", ".join(
+                f"{r.get('fromLane')}->{r.get('toLane') or 'paused'}"
+                for r in (fo.get("routes") or [])
+                if isinstance(r, dict)
+            )
+            alerts.append(
+                _make_alert(
+                    item_id=f"watchdog:quota:failover:{fo['harness']}",
+                    severity="info",
+                    kind="QUOTA_FAILOVER_ACTIVE",
+                    title=f"{fo['harness']} 动态额度防守接管已启用 · 已停 {len(fo.get('pausedLanes') or [])} 条线",
+                    detail=f"{fo.get('reason') or '已切换'} | 路由: {route_desc or '仅暂停'}",
+                )
+            )
 
     if write_attention:
         # Preserve existing fast_path items while replacing watchdog items
