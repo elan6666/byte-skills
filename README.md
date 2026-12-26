@@ -45,7 +45,7 @@ Describe the outcome, constraints and acceptance criteria. Let the agent choose 
 | [`byte-team`](skills/byte-team/SKILL.md) | Assign a lead and worker roles, bind their chats, and queue work shared across workflows. |
 | [`byte-workflow`](skills/byte-workflow/SKILL.md) | Save repeatable steps, branches, and acceptance criteria. Check the active step before proceeding. |
 | [`byte-bridge`](skills/byte-bridge/SKILL.md) | Send scoped work to another chat or supported client and bring back results with evidence. |
-| [`byte-evolve`](skills/byte-evolve/SKILL.md) | Turn confirmed preferences and lessons into better role instructions, project guidance, or skills. |
+| [`byte-evolve`](skills/byte-evolve/SKILL.md) | Audit/prune prose, sink rules with controls, check upstream updates, and turn lessons into skills. |
 
 In a team, the lead assigns a scoped task, the worker returns the result and its evidence, and the lead verifies acceptance before dependent work proceeds. [Team and queue guide](skills/byte-plan/references/team-queue.md) · [Workflow format and commands](skills/byte-workflow/references/format.md)
 

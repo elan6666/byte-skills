@@ -1,14 +1,26 @@
-# Byte 桌面版 0.4
+# Byte Desktop 0.6
 
-Apple Silicon · macOS 14 或更新 · 个人本地构建
+面向自动化科研高频协作的极简桌面端，直接复用 `apps/byte-workbench/lib/` 与 `skills/byte-do/scripts/{program,todo}.mjs`，界面跟随系统明暗主题，无侧栏，顶栏三项分段切换。
 
-采用反重力（Antigravity）深石墨极简设计语言，彻底统一「研讨室」与「工作台」两个视图。
+## 三项功能
 
-- **双端同项目原会话唤醒**：
-  - **已在等待**：原会话正执行 `room_read(waitSeconds)` 时即时取回。
-  - **同项目协调转发（Codex & Antigravity）**：Codex App 经 `send_message_to_thread`、Antigravity **同项目**原会话经原生 `send_message` 双向唤醒空闲对方（已在 `byte-skills` 项目实测验证：空闲 → 唤醒保留原上下文记忆 → 自动回传唤醒）。
-  - **下一轮提醒**：Antigravity `No Project` / 跨项目会话受宿主跨项目隔离策略限制，自动降级为 `PreInvocation` 提醒，不注入正文、不伪造冷唤醒。
-  - **独立冷唤醒**：外部进程无权直接唤醒两款原 App，默认保持「点名 · 待接手」。
-- **免改全局配置的私有插件包**：启用研讨室时自动在私有目录生成 `plugins/byte-rooms/`（`plugin.json`、`mcp_config.json`、`hooks.json`）与 `project-plugins-snippet.json`，用户按需引用即可，绝不改动全局配置或项目 `.agents/`。
-- **研讨 → 待办 / 短交接轻桥接**：已核对回复的定向消息与已结束研讨纪要提供「转待办」「短交接」按钮，人工确认写入本项目待办（不改变研讨验收或任务板状态）。
-- **极简工作台**：桌面模式下隐藏重复顶栏与多余跳转按钮，主区聚焦「项目概览 + 可选算力」「核心原会话角色卡」「跨会话待办」，次要档案收敛为底部细线折叠行。
+1. **概览（`⌘1`）**：读取 `.byte-os/program.json` 展示项目目标、总控与各课题线状态；点击任意课题线可就地展开 `current.md` 进展与未处理事件（点击事件可查看正文）；底部折叠已暂停线。
+2. **研讨（`⌘2`）**：原会话之间的精简讨论室，支持新建研讨、发帖、可选 `@点名` 与默认关闭的“唤醒”开关、单行回执（核对回复、已核转待办）以及结束纪要。
+3. **待办（`⌘3`）**：读取与写入 `.byte-os/todos.json`（同步 `TODO.md`），支持单行回车新增 P1、按进行中 / 待核验 / 受阻 / 待办分组、复选框完成、删除与折叠已完成。
+
+其它常用操作：`⌘O` 打开或切换项目，右上角齿轮按钮打开本机私有 MCP 配置目录（不修改全局客户端配置）。
+
+## 唤醒边界
+
+- 默认仅留点名标记，不主动唤醒任何原会话。
+- **Codex**：勾选唤醒后写入协调队列，由已开启的同项目 Codex 主控会话按单次有界方式转发。
+- **Antigravity（同项目）**：仅在同项目且未授权为 `No Project` 时支持由已开启的同项目主控会话通过原生 `send_message` 转发；否则写入下轮提醒。
+- **Antigravity（No Project / 跨项目）**：不支持原生 `send_message` 转发，仅作为下轮提醒处理。
+
+## 构建
+
+需要 Node.js 24.15+（24.x）、Apple Command Line Tools（Swift 5+）与 arm64 macOS 14+：
+
+```bash
+bash apps/byte-desktop/build.sh "$HOME/Applications/Byte-0.6/Byte.app"
+```

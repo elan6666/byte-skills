@@ -8,6 +8,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGETS=()
 CHECK_ONLY=0
 BRIDGE_RUNTIME=0
+ALL_TARGETS=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -18,6 +19,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --all)
       TARGETS+=("${HOME}/.agents/skills" "${HOME}/.codex/skills")
+      ALL_TARGETS=1
       shift
       ;;
     --check)
@@ -83,6 +85,59 @@ for target in "${TARGETS[@]}"; do
   if [[ $BRIDGE_RUNTIME -eq 1 ]]; then
     python3 "$target/byte-bridge/scripts/bridge.py" bootstrap
   fi
+  python3 - "$REPO_DIR" "$target" "$BRIDGE_RUNTIME" "$ALL_TARGETS" <<'PY'
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+repo_dir = Path(sys.argv[1]).resolve()
+target_dir = Path(sys.argv[2]).resolve()
+bridge_enabled = sys.argv[3] == "1"
+all_targets = sys.argv[4] == "1"
+
+def git_out(*args: str) -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "-C", str(repo_dir), *args],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+    except Exception:
+        return ""
+
+remote_url = git_out("remote", "get-url", "origin")
+branch = git_out("rev-parse", "--abbrev-ref", "HEAD") or "main"
+commit = git_out("rev-parse", "HEAD")
+
+record = {
+    "schema": 1,
+    "sourceRepo": str(repo_dir),
+    "remoteUrl": remote_url,
+    "branch": branch,
+    "installedCommit": commit,
+    "installedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    "bridge": bridge_enabled,
+    "allTargets": all_targets,
+}
+dest = target_dir / ".byte-install.json"
+fd, tmp_name = tempfile.mkstemp(prefix=".byte-install.", dir=str(target_dir))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(record, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.chmod(tmp_name, 0o600)
+    os.replace(tmp_name, dest)
+except Exception:
+    try:
+        os.unlink(tmp_name)
+    except OSError:
+        pass
+    raise
+PY
 done
 
 cat <<'EOF'

@@ -45,7 +45,7 @@ $byte-do 实现这个改动，运行相关检查，把结果和证据给我看�
 | [`byte-team`](skills/byte-team/SKILL.md) | 定义总控和执行岗位，绑定各自的会话，安排跨工作流的共享任务。 |
 | [`byte-workflow`](skills/byte-workflow/SKILL.md) | 保存可复用的步骤、分支和验收条件，随时查当前步骤。 |
 | [`byte-bridge`](skills/byte-bridge/SKILL.md) | 给其他会话或客户端派单，收回结果和证据。 |
-| [`byte-evolve`](skills/byte-evolve/SKILL.md) | 把已确认的偏好和经验写回岗位说明、项目规范或技能。 |
+| [`byte-evolve`](skills/byte-evolve/SKILL.md) | 审计瘦身旧文档、把规则下沉为代码校验、检查上游更新，并沉淀已确认经验。 |
 
 团队协作时，总控派发有明确范围的任务，执行会话交回结果和证据，总控独立核验后推进下游工作。[团队队列指南](skills/byte-plan/references/team-queue.md) · [工作流格式与命令](skills/byte-workflow/references/format.md)
 

@@ -45,6 +45,28 @@ editable. Keep credentials, raw transcripts, and unrelated personal details
 out. Share a role lesson with other roles when its scope and evidence justify
 promoting it into project guidance or a reusable skill.
 
+## Audit prose, sink rules, and ablate
+
+Run periodic hygiene when starting a major phase, after upstream updates, or
+when instruction docs feel noisy (skip for routine single-step tasks):
+
+```bash
+python3 "$HOME/.agents/skills/byte-evolve/scripts/audit_docs.py" hygiene --project . --check-update --verify-controls
+```
+
+When shrinking or auditing any project's agent-facing prose:
+1. **Inventory**: `audit_docs.py inventory --project . --out .byte-os/doc-audit-inventory.json`.
+2. **Sink & enforce**: move mechanically checkable rules into `.byte-os/rules.json` (with `positive_control` / `negative_control` to prevent vacuously true checks), then run `check-rules --verify-controls` and delete the replaced prose.
+3. **Prune stale docs**: inspect `stale-docs`, then run `archive-stale --apply` to reversibly move unreferenced history docs into `.byte-os/archive/docs/` (never delete active role docs).
+4. **Ablate before keeping prose**: run `ablation-init` / `ablation-score` (A full / B domain-only / C minimal, blinded with preregistered threshold) before keeping bulky rules.
+5. **Lock experiment gates**: put preregistered metrics, `parityGroups` (equal train counts), `requiredPaths` (counterexamples), and `positiveControls` in `.byte-os/gate-locks/<id>.lock.json`, then run `gate_lock.py verify --lock ... --receipt ...` before review to block metric drift and unfair comparisons.
+6. **Periodic self-evolution & sync**: run `self_evolve.py pulse --project . --check-update` every 7 days or at phase boundaries (throttled via `.byte-os/evolve-state.json`, offline-safe); `update_check.py apply` fast-forwards clean checkouts and reinstalls.
+7. **Fast Path event router**: run `fast_router.py scan --project . --json` (optional `.byte-os/routes.json`) to filter unhandled events with 0 LLM tokens — P0 gate/rule failures route directly back to the owning worker (`return_to_worker`), milestones/failure streaks escalate to `.byte-os/attention.json` (`escalate_human`, optionally suggesting a room), and clean items clear for slow-path review (`ready_for_slow_path`). Acknowledge with `fast_router.py ack --project . --id <id>`.
+8. **Checkpoint & Watchdog**: long jobs persist state via `watchdog.py checkpoint-save --project . --task-id <id> --owner <owner> --stage <stage> --status <running|paused|done|failed>`; run `watchdog.py check --project . --write-attention --json` to flag overtime leases, low balance floors, reserved-resource violations, and stale/failed checkpoints.
+9. **Per-harness Quota Guard**: configure custom pause floors with `quota_guard.py configure --project . --enable --set codex=20 --set antigravity=50`; report observed remaining percentages via `quota_guard.py report --project . --harness <name> --remaining <pct>` (auto-pauses `.byte-os/program.json` on breach and safely resumes only when guard-paused).
+
+See [prose ablation, rules schema, and precision vocabulary](references/prose-ablation-and-invariants.md) only when configuring rules, running A/B/C ablations, or tightening engineering prompts.
+
 Consult the relevant preference or role note when it affects the decision.
 Search the project's existing [recall records](../byte-status/references/project-recall.md)
 or authorized native history when a prior decision is material. Use current

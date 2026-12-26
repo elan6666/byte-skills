@@ -66,3 +66,4 @@ before ending an ongoing assignment. Avoid redispatching live work.
   only for an actual capability gap.
 - For assigned roles follow the [assignment](../byte-plan/references/agent-collaboration.md).
   Use [Byte Evolve](../byte-evolve/SKILL.md) for authorized durable improvements.
+  At phase boundaries (not routine single steps), run `python3 "$HOME/.agents/skills/byte-evolve/scripts/audit_docs.py" hygiene --project . --check-update` to detect upstream Byte updates and stale/bloated docs.
