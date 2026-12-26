@@ -145,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
                     str(args.evolve_cadence_days),
                     "--event-threshold",
                     str(args.evolve_event_threshold),
+                    "--auto-apply-safe",
                     "--check-update",
                     "--json",
                 ],

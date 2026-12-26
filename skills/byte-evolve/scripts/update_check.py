@@ -526,6 +526,8 @@ def check_update(
     elif rem_head and rem_head != installed_commit:
         if loc_head == rem_head:
             status = "local_ahead_uninstalled"
+        elif loc_head and is_ancestor(source_repo, rem_head, loc_head):
+            status = "ahead_of_remote" if installed_commit == loc_head else "local_ahead_uninstalled"
         else:
             status = "update_available"
     elif loc_head and installed_commit and loc_head != installed_commit:

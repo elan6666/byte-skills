@@ -291,13 +291,109 @@ def run_self_test() -> dict[str, Any]:
     }
 
 
+def plan_hybrid_split(
+    *,
+    shards: Sequence[str],
+    minutes_per_shard: float,
+    local_gpus: int = 1,
+    cloud_workers: int = 3,
+    cu_rate_per_hr: float = 5.4,
+    cu_budget: float = 699.04,
+) -> dict[str, Any]:
+    """Deterministically partition shards across local GPU(s) + k Colab cloud workers."""
+    clean_shards = [str(s).strip() for s in shards if str(s).strip()]
+    if not clean_shards:
+        raise ValueError("shards must be non-empty")
+    if len(set(clean_shards)) != len(clean_shards):
+        raise ValueError("duplicate shard identifiers")
+    if minutes_per_shard <= 0 or cu_rate_per_hr <= 0 or cu_budget <= 0:
+        raise ValueError("minutes_per_shard, cu_rate_per_hr, and cu_budget must be positive")
+    if local_gpus < 0 or cloud_workers < 0 or (local_gpus + cloud_workers) == 0:
+        raise ValueError("need at least 1 local or cloud worker")
+
+    # Determine max total shards cloud can take within budget, keeping 10% CU reserve margin
+    cu_per_shard = (minutes_per_shard / 60.0) * cu_rate_per_hr
+    effective_budget = cu_budget * 0.90
+    max_cloud_shards = int(effective_budget // cu_per_shard) if cloud_workers > 0 else 0
+    if local_gpus == 0 and max_cloud_shards < len(clean_shards):
+        raise ValueError("cloud budget insufficient when local_gpus == 0")
+
+    worker_slots: list[dict[str, Any]] = []
+    for i in range(local_gpus):
+        worker_slots.append({"id": f"local_gpu{i}", "kind": "local", "shards": [], "cu": 0.0})
+    for j in range(cloud_workers):
+        worker_slots.append({"id": f"colab_worker_{j+1}", "kind": "cloud", "shards": [], "cu": 0.0})
+
+    cloud_assigned = 0
+    for shard in clean_shards:
+        eligible = [
+            w for w in worker_slots
+            if w["kind"] == "local" or cloud_assigned < max_cloud_shards
+        ]
+        # Greedy makespan balancing: assign to worker with fewest shards (tie-break local first)
+        eligible.sort(key=lambda w: (len(w["shards"]), 0 if w["kind"] == "local" else 1, w["id"]))
+        chosen = eligible[0]
+        chosen["shards"].append(shard)
+        if chosen["kind"] == "cloud":
+            cloud_assigned += 1
+            chosen["cu"] = round(len(chosen["shards"]) * cu_per_shard, 3)
+
+    max_shards_per_worker = max(len(w["shards"]) for w in worker_slots)
+    est_wall_minutes = round(max_shards_per_worker * minutes_per_shard, 1)
+    est_total_cu = round(sum(w["cu"] for w in worker_slots), 2)
+    single_local_minutes = round(len(clean_shards) * minutes_per_shard, 1)
+    speedup = round(single_local_minutes / est_wall_minutes, 2) if est_wall_minutes > 0 else 1.0
+
+    return {
+        "ok": True,
+        "schema": "byte.hybrid_split_plan.v1",
+        "total_shards": len(clean_shards),
+        "minutes_per_shard": minutes_per_shard,
+        "local_gpus": local_gpus,
+        "cloud_workers": cloud_workers,
+        "cu_rate_per_hr": cu_rate_per_hr,
+        "cu_budget": cu_budget,
+        "cu_per_shard": round(cu_per_shard, 3),
+        "estimated_total_cu": est_total_cu,
+        "estimated_wall_minutes": est_wall_minutes,
+        "single_local_minutes": single_local_minutes,
+        "speedup_factor": speedup,
+        "disconnect_immediately_after_seal": True,
+        "workers": worker_slots,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--self-test", action="store_true")
+    sub = ap.add_subparsers(dest="cmd")
+
+    p_plan = sub.add_parser("plan-split", help="Compute balanced hybrid local+Colab shard plan")
+    p_plan.add_argument("--shards", required=True, help="Comma-separated shard IDs")
+    p_plan.add_argument("--minutes-per-shard", type=float, required=True)
+    p_plan.add_argument("--local-gpus", type=int, default=1)
+    p_plan.add_argument("--cloud-workers", type=int, default=3)
+    p_plan.add_argument("--cu-rate-per-hr", type=float, default=5.4)
+    p_plan.add_argument("--cu-budget", type=float, default=699.04)
+
     args = ap.parse_args(argv)
     if args.self_test:
         print(json.dumps(run_self_test(), ensure_ascii=False, indent=2))
         return 0
+    if args.cmd == "plan-split":
+        shards = [s.strip() for s in args.shards.split(",") if s.strip()]
+        out = plan_hybrid_split(
+            shards=shards,
+            minutes_per_shard=args.minutes_per_shard,
+            local_gpus=args.local_gpus,
+            cloud_workers=args.cloud_workers,
+            cu_rate_per_hr=args.cu_rate_per_hr,
+            cu_budget=args.cu_budget,
+        )
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    ap.print_help()
+    return 2
     ap.print_help()
     return 0
 

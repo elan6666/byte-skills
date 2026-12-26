@@ -32,6 +32,7 @@ python3 -B scripts/seminar_ctl.py evaluate --project <root> --json
 python3 -B scripts/seminar_ctl.py open --project <root> --actor <lane> --title "..." --members lead <peer> --trigger decision_pivot --opening "..."
 python3 -B scripts/seminar_ctl.py reply --project <root> --room <roomId> --actor <lane> --text "..."
 python3 -B scripts/seminar_ctl.py close --project <root> --room <roomId> --summary "..."
+python3 -B scripts/mount_rooms_mcp.py --project <root> --apply
 ```
 
 Every participant speaks only from its own verified session/evidence; never

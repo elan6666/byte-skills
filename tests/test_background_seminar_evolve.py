@@ -15,10 +15,16 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "skills/byte-bridge/scripts"))
 sys.path.insert(0, str(REPO / "skills/byte-discuss/scripts"))
 sys.path.insert(0, str(REPO / "skills/byte-evolve/scripts"))
+sys.path.insert(0, str(REPO / "skills/byte-research/scripts"))
+sys.path.insert(0, str(REPO / "skills/byte-design-supervise/scripts"))
 
 import codex_queue_guard  # noqa: E402
+import mount_rooms_mcp  # noqa: E402
 import seminar_ctl  # noqa: E402
 import self_evolve  # noqa: E402
+import update_check  # noqa: E402
+import external_oracle_gate  # noqa: E402
+import cloud_shard_runner  # noqa: E402
 
 
 def _init_rooms_sqlite(db_path: Path) -> None:
@@ -250,6 +256,139 @@ class TestAutonomousSeminarAndSelfEvolve(unittest.TestCase):
             self.assertIn("encode-numeric_or_scale_instability", prop_ids)
             self.assertIn("sync-current-ag", prop_ids)
             self.assertTrue((root / ".byte-os/evolve-proposals.json").is_file())
+
+
+class TestFourSystemEnhancements(unittest.TestCase):
+    def test_mount_rooms_mcp_dry_run_and_apply_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "home"
+            proj = Path(td) / "proj"
+            proj.mkdir(parents=True)
+            pid = mount_rooms_mcp.project_id_for(proj)
+            bdir = home / "Library/Application Support/Byte/.config/byte-workbench/rooms" / pid
+            (bdir / "plugins/byte-rooms").mkdir(parents=True)
+            (bdir / "codex.toml").write_text(
+                '[mcp_servers.byte_rooms]\nurl = "http://127.0.0.1:9999/mcp/rooms/abc"\nhttp_headers = { Authorization = "Bearer secret123" }\ntool_timeout_sec = 45\n',
+                encoding="utf-8",
+            )
+            (bdir / "plugins/byte-rooms/plugin.json").write_text('{"name":"byte-rooms"}\n', encoding="utf-8")
+            (bdir / "plugins/byte-rooms/mcp_config.json").write_text('{"mcpServers":{}}\n', encoding="utf-8")
+            (bdir / "plugins/byte-rooms/hooks.json").write_text('{"byte-rooms":{}}\n', encoding="utf-8")
+
+            codex_cfg = home / ".codex/config.toml"
+            codex_cfg.parent.mkdir(parents=True)
+            codex_cfg.write_text('[features]\nfast = true\n', encoding="utf-8")
+
+            dry = mount_rooms_mcp.mount_rooms(proj, apply=False, home=home)
+            self.assertTrue(dry["ok"])
+            self.assertEqual(dry["codex"]["action"], "inserted")
+            self.assertNotIn("secret123", json.dumps(dry))
+            self.assertNotIn("byte_rooms", codex_cfg.read_text(encoding="utf-8"))
+
+            app1 = mount_rooms_mcp.mount_rooms(proj, apply=True, home=home)
+            self.assertTrue(app1["ok"])
+            self.assertTrue(app1["restart_sessions_required"])
+            self.assertIn("[mcp_servers.byte_rooms]", codex_cfg.read_text(encoding="utf-8"))
+            self.assertIn("[features]", codex_cfg.read_text(encoding="utf-8"))
+            self.assertTrue((home / ".gemini/config/plugins/byte-rooms/plugin.json").is_file())
+
+            app2 = mount_rooms_mcp.mount_rooms(proj, apply=True, home=home)
+            self.assertEqual(app2["codex"]["action"], "unchanged")
+            self.assertEqual(app2["antigravity"]["action"], "unchanged")
+            self.assertFalse(app2["restart_sessions_required"])
+
+    def test_self_evolve_auto_apply_safe_archives_invalid_locks(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _make_sample_project(root)
+            (root / ".byte-os/gate-locks").mkdir(parents=True)
+            bad = root / ".byte-os/gate-locks/vacuous.lock.json"
+            bad.write_text('{"schema": "old_bad"}\n', encoding="utf-8")
+            res = self_evolve.cmd_pulse(root, force=True, auto_apply_safe=True)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["gateLocks"]["invalidCount"], 0)
+            self.assertFalse(bad.exists())
+            self.assertTrue((root / ".byte-os/archive/gate-locks/vacuous.lock.json").is_file())
+            self.assertTrue((root / ".byte-os/evolve-actions.log").is_file())
+
+    def test_external_oracle_gate_record_and_freshness(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _make_sample_project(root)
+            stale = external_oracle_gate.check_freshness(root, topics=["1"], max_age_hours=48.0)
+            self.assertFalse(stale["ok"])
+            with self.assertRaises(ValueError):
+                external_oracle_gate.record_consult(
+                    root,
+                    consult_id="bad",
+                    topic="1",
+                    source="https://gemini.google.com/app/test",
+                    report_path="r.md",
+                    key_counterexamples=["has heldout_labels leak"],
+                    oral_levers=[],
+                    dispatched_to=["ag"],
+                )
+            rec = external_oracle_gate.record_consult(
+                root,
+                consult_id="t1-20261226",
+                topic="1",
+                source="https://gemini.google.com/app/0045a7efb0b86071",
+                report_path="research/remote-cycle-20261216/editor/gemini-20261226-t1-oral.md",
+                key_counterexamples=["Check calibration vs representation transfer"],
+                oral_levers=["Add cross-site null calibration control"],
+                dispatched_to=["ag", "t7"],
+            )
+            self.assertTrue(rec["ok"])
+            fresh = external_oracle_gate.check_freshness(root, topics=["1"], max_age_hours=48.0)
+            self.assertTrue(fresh["ok"])
+
+    def test_hybrid_split_plan_deterministic_and_budget_bounded(self) -> None:
+        shards = [f"fold_{i}" for i in range(14)]
+        plan = cloud_shard_runner.plan_hybrid_split(
+            shards=shards,
+            minutes_per_shard=40.0,
+            local_gpus=1,
+            cloud_workers=3,
+            cu_rate_per_hr=5.4,
+            cu_budget=699.04,
+        )
+        self.assertTrue(plan["ok"])
+        all_assigned = [s for w in plan["workers"] for s in w["shards"]]
+        self.assertEqual(sorted(all_assigned), sorted(shards))
+        self.assertLessEqual(plan["estimated_wall_minutes"], 160.0)
+        self.assertGreater(plan["speedup_factor"], 3.0)
+        self.assertLess(plan["estimated_total_cu"], 699.04)
+
+    def test_update_check_distinguishes_ahead_of_remote(self) -> None:
+        import subprocess
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            remote = base / "remote.git"
+            repo = base / "repo"
+            subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+            subprocess.run(["git", "clone", str(remote), str(repo)], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
+            subprocess.run(["git", "-C", str(repo), "config", "user.name", "Tester"], check=True)
+            (repo / "README.md").write_text("v1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
+            subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "branch", "-M", "main"], check=True)
+            subprocess.run(["git", "-C", str(repo), "push", "-u", "origin", "main"], check=True, capture_output=True)
+            # Local ahead commit
+            (repo / "README.md").write_text("v2\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(repo), "commit", "-am", "ahead"], check=True, capture_output=True)
+            head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            target = base / "skills"
+            target.mkdir()
+            (target / ".byte-install.json").write_text(json.dumps({
+                "schema": 1,
+                "sourceRepo": str(repo),
+                "remoteUrl": str(remote),
+                "branch": "main",
+                "installedCommit": head,
+            }), encoding="utf-8")
+            chk = update_check.check_update(target, cache_file=base / "cache.json", config_path=base / "cfg.json", force=True)
+            self.assertEqual(chk["status"], "ahead_of_remote")
 
 
 if __name__ == "__main__":
