@@ -14,7 +14,9 @@ Built directly on `cloud_shard_runner.py` (no duplicated ledger/split logic):
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -543,6 +545,169 @@ print("DETACHED_POLL_JSON:" + json.dumps({{"status": st, "alive": alive, "tail":
     }
 
 
+def _sha256_local_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            buf = fh.read(1024 * 1024)
+            if not buf:
+                break
+            h.update(buf)
+    return h.hexdigest()
+
+
+def upload_file_resilient(
+    session_name: str,
+    local_path: str | Path,
+    remote_path: str,
+    *,
+    chunk_mb: int = 20,
+    concurrency: int = 3,
+    cli_bin: str | None = None,
+    timeout_sec: float = 120.0,
+) -> dict[str, Any]:
+    """Upload arbitrary-sized files safely via chunked `colab upload` + remote assembly + SHA-256 verification."""
+    cli = cli_bin if cli_bin is not None else find_colab_cli()
+    if not cli:
+        return {"ok": False, "reason": "COLAB_CLI_UNAVAILABLE"}
+    src = Path(local_path).resolve()
+    if not src.is_file():
+        return {"ok": False, "reason": f"LOCAL_FILE_MISSING: {src}"}
+    validate_sanitized_paths([src])
+    expected_sha = _sha256_local_file(src)
+    total_bytes = src.stat().st_size
+    chunk_bytes = max(1, int(chunk_mb)) * 1024 * 1024
+
+    if total_bytes <= chunk_bytes:
+        p = subprocess.run([cli, "upload", "-s", session_name, str(src), remote_path], capture_output=True, text=True, timeout=timeout_sec)
+        if p.returncode != 0:
+            return {"ok": False, "reason": "DIRECT_UPLOAD_FAILED", "output": ((p.stdout or "") + (p.stderr or ""))[-400:]}
+        verify_code = f"import hashlib; print(hashlib.sha256(open({json.dumps(remote_path)}, 'rb').read()).hexdigest())"
+        vp = subprocess.run([cli, "exec", "-s", session_name, "--timeout", "45"], input=verify_code, capture_output=True, text=True, timeout=60)
+        got = (vp.stdout or "").strip().splitlines()[-1] if vp.returncode == 0 and (vp.stdout or "").strip() else ""
+        return {
+            "ok": got == expected_sha,
+            "session": session_name,
+            "mode": "direct",
+            "bytes": total_bytes,
+            "expectedSha256": expected_sha,
+            "remoteSha256": got,
+        }
+
+    # Check if remote already has identical sha256
+    pre_code = (
+        f"import hashlib, os\n"
+        f"p = {json.dumps(remote_path)}\n"
+        f"if os.path.isfile(p) and os.path.getsize(p) == {total_bytes}:\n"
+        f"  h = hashlib.sha256()\n"
+        f"  with open(p, 'rb') as f:\n"
+        f"    for b in iter(lambda: f.read(1048576), b''): h.update(b)\n"
+        f"  print('PRE_SHA:' + h.hexdigest())\n"
+        f"else:\n"
+        f"  print('PRE_SHA:MISSING')\n"
+    )
+    pre = subprocess.run([cli, "exec", "-s", session_name, "--timeout", "60"], input=pre_code, capture_output=True, text=True, timeout=75)
+    if pre.returncode == 0 and f"PRE_SHA:{expected_sha}" in (pre.stdout or ""):
+        return {
+            "ok": True,
+            "session": session_name,
+            "mode": "already_present_verified",
+            "bytes": total_bytes,
+            "expectedSha256": expected_sha,
+            "remoteSha256": expected_sha,
+        }
+
+    import tempfile
+    parts: list[tuple[int, Path, str]] = []
+    remote_tmp_dir = f"/tmp/.colab_chunks_{expected_sha[:12]}"
+    with tempfile.TemporaryDirectory(prefix="colab_chunks_") as td:
+        td_p = Path(td)
+        with src.open("rb") as fh:
+            idx = 0
+            while True:
+                buf = fh.read(chunk_bytes)
+                if not buf:
+                    break
+                part_p = td_p / f"part_{idx:04d}.bin"
+                part_p.write_bytes(buf)
+                parts.append((idx, part_p, f"{remote_tmp_dir}/part_{idx:04d}.bin"))
+                idx += 1
+
+        # Prepare remote staging dir
+        subprocess.run(
+            [cli, "exec", "-s", session_name, "--timeout", "30"],
+            input=f"import os; os.makedirs({json.dumps(remote_tmp_dir)}, exist_ok=True)",
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=45,
+        )
+
+        def _upload_one(item: tuple[int, Path, str]) -> tuple[int, int, str]:
+            idx_i, lp, rp = item
+            for attempt in range(3):
+                proc = subprocess.run(
+                    [cli, "upload", "-s", session_name, str(lp), rp],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                )
+                if proc.returncode == 0:
+                    return idx_i, 0, ""
+                last_err = ((proc.stdout or "") + (proc.stderr or ""))[-240:]
+            return idx_i, 1, last_err
+
+        errors: list[str] = []
+        with ThreadPoolExecutor(max_workers=max(1, min(concurrency, len(parts)))) as ex:
+            futs = [ex.submit(_upload_one, it) for it in parts]
+            for f in as_completed(futs):
+                idx_i, rc_i, msg_i = f.result()
+                if rc_i != 0:
+                    errors.append(f"part_{idx_i:04d}: {msg_i}")
+        if errors:
+            return {"ok": False, "reason": "CHUNK_UPLOAD_FAILED", "errors": errors[:5], "totalParts": len(parts)}
+
+    assemble_code = f"""
+import hashlib, os, shutil
+from pathlib import Path
+
+src_dir = Path({json.dumps(remote_tmp_dir)})
+dst = Path({json.dumps(remote_path)})
+dst.parent.mkdir(parents=True, exist_ok=True)
+tmp_out = dst.with_name(dst.name + ".assembling")
+h = hashlib.sha256()
+n_parts = {len(parts)}
+with tmp_out.open("wb") as out:
+    for i in range(n_parts):
+        pf = src_dir / f"part_{{i:04d}}.bin"
+        with pf.open("rb") as fh:
+            while True:
+                b = fh.read(1048576)
+                if not b:
+                    break
+                out.write(b)
+                h.update(b)
+got_sha = h.hexdigest()
+if got_sha == {json.dumps(expected_sha)}:
+    os.replace(tmp_out, dst)
+    shutil.rmtree(src_dir, ignore_errors=True)
+    print("ASSEMBLE_OK:" + got_sha)
+else:
+    print("ASSEMBLE_SHA_MISMATCH:" + got_sha)
+"""
+    ap = subprocess.run([cli, "exec", "-s", session_name, "--timeout", "180"], input=assemble_code, capture_output=True, text=True, timeout=200)
+    ok_line = f"ASSEMBLE_OK:{expected_sha}" in (ap.stdout or "")
+    return {
+        "ok": ap.returncode == 0 and ok_line,
+        "session": session_name,
+        "mode": "chunked",
+        "chunks": len(parts),
+        "bytes": total_bytes,
+        "expectedSha256": expected_sha,
+        "output": ((ap.stdout or "") + (ap.stderr or "")).strip()[-300:],
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="subcmd")
@@ -595,6 +760,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_pd.add_argument("--log-path", default="/content/detached_job.log")
     p_pd.add_argument("--status-path", default="/content/detached_job.status.json")
     p_pd.add_argument("--tail", type=int, default=30)
+
+    p_up = sub.add_parser("upload-chunked", help="Resilient chunked upload to Colab with SHA-256 verification")
+    p_up.add_argument("--session", "-s", required=True)
+    p_up.add_argument("--local", required=True)
+    p_up.add_argument("--remote", required=True)
+    p_up.add_argument("--chunk-mb", type=int, default=20)
+    p_up.add_argument("--concurrency", type=int, default=3)
 
     args = ap.parse_args(argv)
     if args.subcmd == "status":
@@ -666,6 +838,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             log_path=args.log_path,
             status_path=args.status_path,
             tail_lines=args.tail,
+        )
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0 if out.get("ok") else 2
+    if args.subcmd == "upload-chunked":
+        out = upload_file_resilient(
+            args.session,
+            args.local,
+            args.remote,
+            chunk_mb=args.chunk_mb,
+            concurrency=args.concurrency,
         )
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 2

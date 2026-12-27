@@ -143,6 +143,30 @@ class TestColabPool(unittest.TestCase):
         self.assertTrue(polled["poll"]["alive"])
         self.assertEqual(polled["poll"]["tail"], ["epoch 1"])
 
+    def test_upload_file_resilient_chunked_assembly(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "sanitized_payload.tar.gz"
+            f.write_bytes(b"hello-colab-" * 150000)  # ~1.8 MB
+            sha = colab_pool._sha256_local_file(f)
+
+            def _fake_run(cmd, input=None, **kw):
+                if "PRE_SHA" in (input or ""):
+                    return SimpleNamespace(returncode=0, stdout="PRE_SHA:MISSING\n", stderr="")
+                if "ASSEMBLE_OK" in (input or ""):
+                    return SimpleNamespace(returncode=0, stdout=f"ASSEMBLE_OK:{sha}\n", stderr="")
+                return SimpleNamespace(returncode=0, stdout="ok", stderr="")
+
+            with patch.object(colab_pool.subprocess, "run", side_effect=_fake_run):
+                res = colab_pool.upload_file_resilient(
+                    "s1", f, "/content/sanitized_payload.tar.gz", chunk_mb=1, concurrency=2, cli_bin="/usr/local/bin/colab"
+                )
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["mode"], "chunked")
+            self.assertEqual(res["chunks"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
