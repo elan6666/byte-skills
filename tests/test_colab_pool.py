@@ -79,6 +79,70 @@ class TestColabPool(unittest.TestCase):
             self.assertFalse(out["ok"])
             self.assertEqual(out["reason"], "MISSING_ACTIVE_COLAB_LEASE")
 
+    def test_acquire_gpu_session_with_fallback(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        calls: list[list[str]] = []
+
+        def _fake_run(cmd, **kw):
+            calls.append(list(cmd))
+            if "A100" in cmd:
+                return SimpleNamespace(returncode=1, stdout="", stderr="Error 503 Service Unavailable")
+            if "H100" in cmd:
+                return SimpleNamespace(returncode=0, stdout="Created session s1 (H100)", stderr="")
+            return SimpleNamespace(returncode=1, stdout="", stderr="unexpected")
+
+        with patch.object(colab_pool.subprocess, "run", side_effect=_fake_run):
+            res = colab_pool.acquire_gpu_session_with_fallback(
+                "s1", ("A100:hm", "A100", "H100", "T4"), cli_bin="/usr/local/bin/colab"
+            )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["gpu"], "H100")
+        self.assertFalse(res["highMem"])
+        self.assertEqual(len(res["attempts"]), 3)
+        self.assertIn("--high-mem", calls[0])
+        self.assertNotIn("--high-mem", calls[1])
+
+        with patch.object(
+            colab_pool.subprocess,
+            "run",
+            return_value=SimpleNamespace(returncode=1, stdout="", stderr="503 unavailable"),
+        ):
+            fail_res = colab_pool.acquire_gpu_session_with_fallback(
+                "s2", ("A100", "L4"), cli_bin="/usr/local/bin/colab"
+            )
+        self.assertFalse(fail_res["ok"])
+        self.assertEqual(fail_res["reason"], "ALL_GPU_TIERS_UNAVAILABLE")
+
+    def test_launch_and_poll_detached_job_parse(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        def _fake_exec(cmd, input=None, **kw):
+            if "DETACHED_LAUNCH_JSON" in (input or ""):
+                return SimpleNamespace(
+                    returncode=0,
+                    stdout='DETACHED_LAUNCH_JSON:{"state": "running", "pid": 4321, "rc": null}\n',
+                    stderr="",
+                )
+            return SimpleNamespace(
+                returncode=0,
+                stdout='DETACHED_POLL_JSON:{"status": {"state": "running", "pid": 4321}, "alive": true, "tail": ["epoch 1"]}\n',
+                stderr="",
+            )
+
+        with patch.object(colab_pool.subprocess, "run", side_effect=_fake_exec):
+            launched = colab_pool.launch_detached_job(
+                "s1", ["python3", "-u", "run.py"], env={"SCGPT_FOLD": "rpe1:1"}, cli_bin="/usr/local/bin/colab"
+            )
+            polled = colab_pool.poll_detached_job("s1", cli_bin="/usr/local/bin/colab")
+        self.assertTrue(launched["ok"])
+        self.assertEqual(launched["status"]["pid"], 4321)
+        self.assertTrue(polled["ok"])
+        self.assertTrue(polled["poll"]["alive"])
+        self.assertEqual(polled["poll"]["tail"], ["epoch 1"])
+
 
 if __name__ == "__main__":
     unittest.main()

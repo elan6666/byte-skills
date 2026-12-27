@@ -24,6 +24,16 @@ import subprocess
 import sys
 from typing import Any, Sequence
 
+DEFAULT_GPU_FALLBACK_ORDER: tuple[str, ...] = (
+    "A100:hm",
+    "A100",
+    "H100",
+    "G4",
+    "L4",
+    "T4:hm",
+    "T4",
+)
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -335,6 +345,204 @@ def stop_all_sessions(cli_bin: str | None = None, dry_run: bool = False) -> dict
     }
 
 
+def parse_gpu_spec(spec: str) -> tuple[str, bool]:
+    """Parse specs like 'A100:hm' -> ('A100', True) or 'T4' -> ('T4', False)."""
+    raw = spec.strip()
+    if ":" in raw:
+        gpu, shape = raw.split(":", 1)
+        return gpu.strip().upper(), shape.strip().lower() in {"hm", "highmem", "high-mem", "high_mem"}
+    return raw.upper(), False
+
+
+def acquire_gpu_session_with_fallback(
+    session_name: str,
+    preference: Sequence[str] = DEFAULT_GPU_FALLBACK_ORDER,
+    *,
+    cli_bin: str | None = None,
+    timeout_sec: float = 45.0,
+) -> dict[str, Any]:
+    """Try `colab new` across GPU tiers in preference order, failing over immediately on 503/errors."""
+    cli = cli_bin if cli_bin is not None else find_colab_cli()
+    if not cli:
+        return {"ok": False, "reason": "COLAB_CLI_UNAVAILABLE", "attempts": []}
+
+    attempts: list[dict[str, Any]] = []
+    for raw_spec in preference:
+        gpu, high_mem = parse_gpu_spec(raw_spec)
+        cmd = [cli, "new", "-s", session_name, "--gpu", gpu]
+        if high_mem:
+            cmd.append("--high-mem")
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec)
+            rc = proc.returncode
+            out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        except subprocess.TimeoutExpired:
+            rc = 124
+            out = f"TIMEOUT after {timeout_sec}s"
+        clean_msg = re.sub(r"\s+", " ", out).strip()[:280]
+        attempts.append({"spec": raw_spec, "gpu": gpu, "highMem": high_mem, "returncode": rc, "output": clean_msg})
+        if rc == 0:
+            return {
+                "ok": True,
+                "session": session_name,
+                "spec": raw_spec,
+                "gpu": gpu,
+                "highMem": high_mem,
+                "cli": cli,
+                "attempts": attempts,
+            }
+    return {
+        "ok": False,
+        "session": session_name,
+        "reason": "ALL_GPU_TIERS_UNAVAILABLE",
+        "cli": cli,
+        "attempts": attempts,
+    }
+
+
+def launch_detached_job(
+    session_name: str,
+    remote_py_cmd: Sequence[str],
+    *,
+    log_path: str = "/content/detached_job.log",
+    pid_path: str = "/content/detached_job.pid",
+    status_path: str = "/content/detached_job.status.json",
+    env: dict[str, str] | None = None,
+    cli_bin: str | None = None,
+    timeout_sec: float = 45.0,
+) -> dict[str, Any]:
+    """Start a detached background subprocess inside a Colab VM so it keeps running even if the client disconnects."""
+    cli = cli_bin if cli_bin is not None else find_colab_cli()
+    if not cli:
+        return {"ok": False, "reason": "COLAB_CLI_UNAVAILABLE"}
+    cmd_list = [str(x) for x in remote_py_cmd]
+    if not cmd_list:
+        raise ValueError("remote_py_cmd must not be empty")
+    extra_env = {str(k): str(v) for k, v in (env or {}).items()}
+    launcher_code = f"""
+import json, os, subprocess, sys, time
+from pathlib import Path
+
+cmd = {json.dumps(cmd_list)}
+log_p = Path({json.dumps(log_path)})
+pid_p = Path({json.dumps(pid_path)})
+status_p = Path({json.dumps(status_path)})
+extra_env = {json.dumps(extra_env)}
+
+log_p.parent.mkdir(parents=True, exist_ok=True)
+status_p.parent.mkdir(parents=True, exist_ok=True)
+
+wrapper = r'''
+import json, os, subprocess, sys, time
+from pathlib import Path
+
+cmd = json.loads(sys.argv[1])
+log_p = Path(sys.argv[2])
+status_p = Path(sys.argv[3])
+extra_env = json.loads(sys.argv[4])
+
+merged_env = dict(os.environ)
+merged_env.update(extra_env)
+started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+def write_status(obj):
+    tmp = status_p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    tmp.replace(status_p)
+
+with log_p.open("ab", buffering=0) as fh:
+    proc = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT, env=merged_env, start_new_session=True)
+    write_status({{"state": "running", "pid": proc.pid, "wrapper_pid": os.getpid(), "cmd": cmd, "started_at": started_at, "rc": None, "finished_at": None}})
+    rc = proc.wait()
+    write_status({{"state": "done" if rc == 0 else "failed", "pid": proc.pid, "wrapper_pid": os.getpid(), "cmd": cmd, "started_at": started_at, "rc": int(rc), "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}})
+'''
+
+wproc = subprocess.Popen(
+    [sys.executable, "-c", wrapper, json.dumps(cmd_list), str(log_p), str(status_p), json.dumps(extra_env)],
+    stdin=subprocess.DEVNULL,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+)
+pid_p.write_text(str(wproc.pid) + "\\n", encoding="utf-8")
+for _ in range(20):
+    if status_p.is_file():
+        break
+    time.sleep(0.2)
+st = json.loads(status_p.read_text(encoding="utf-8")) if status_p.is_file() else {{"state": "launching", "wrapper_pid": wproc.pid}}
+print("DETACHED_LAUNCH_JSON:" + json.dumps(st, ensure_ascii=False))
+"""
+    proc = subprocess.run(
+        [cli, "exec", "-s", session_name, "--timeout", str(timeout_sec)],
+        input=launcher_code,
+        capture_output=True,
+        text=True,
+        timeout=timeout_sec + 15.0,
+    )
+    out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    m = re.search(r"DETACHED_LAUNCH_JSON:(\{.*\})", out)
+    parsed = json.loads(m.group(1)) if m else None
+    return {
+        "ok": proc.returncode == 0 and parsed is not None,
+        "session": session_name,
+        "returncode": proc.returncode,
+        "status": parsed,
+        "output": out.strip()[-500:],
+    }
+
+
+def poll_detached_job(
+    session_name: str,
+    *,
+    log_path: str = "/content/detached_job.log",
+    status_path: str = "/content/detached_job.status.json",
+    tail_lines: int = 30,
+    cli_bin: str | None = None,
+    timeout_sec: float = 45.0,
+) -> dict[str, Any]:
+    """Read-only inspect detached Colab job status, PID liveness, and log tail."""
+    cli = cli_bin if cli_bin is not None else find_colab_cli()
+    if not cli:
+        return {"ok": False, "reason": "COLAB_CLI_UNAVAILABLE"}
+    probe_code = f"""
+import json, os
+from pathlib import Path
+
+status_p = Path({json.dumps(status_path)})
+log_p = Path({json.dumps(log_path)})
+st = json.loads(status_p.read_text(encoding="utf-8")) if status_p.is_file() else {{"state": "missing"}}
+pid = st.get("pid")
+alive = False
+if isinstance(pid, int) and pid > 0:
+    try:
+        os.kill(pid, 0)
+        alive = True
+    except OSError:
+        alive = False
+lines = []
+if log_p.is_file():
+    lines = log_p.read_text(encoding="utf-8", errors="replace").splitlines()[-{int(tail_lines)}:]
+print("DETACHED_POLL_JSON:" + json.dumps({{"status": st, "alive": alive, "tail": lines}}, ensure_ascii=False))
+"""
+    proc = subprocess.run(
+        [cli, "exec", "-s", session_name, "--timeout", str(timeout_sec)],
+        input=probe_code,
+        capture_output=True,
+        text=True,
+        timeout=timeout_sec + 15.0,
+    )
+    out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    m = re.search(r"DETACHED_POLL_JSON:(\{.*\})", out)
+    parsed = json.loads(m.group(1)) if m else None
+    return {
+        "ok": proc.returncode == 0 and parsed is not None,
+        "session": session_name,
+        "returncode": proc.returncode,
+        "poll": parsed,
+        "output": out.strip()[-500:],
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="subcmd")
@@ -368,6 +576,25 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     p_stop = sub.add_parser("stop-all", help="Stop all active Colab sessions cleanly")
     p_stop.add_argument("--dry-run", action="store_true")
+
+    p_acq = sub.add_parser("acquire", help="Create a Colab GPU session with automatic tier fallback")
+    p_acq.add_argument("--session", "-s", required=True)
+    p_acq.add_argument("--preference", default=",".join(DEFAULT_GPU_FALLBACK_ORDER))
+    p_acq.add_argument("--timeout", type=float, default=45.0)
+
+    p_ld = sub.add_parser("launch-detached", help="Launch an offline-safe detached job inside a Colab VM")
+    p_ld.add_argument("--session", "-s", required=True)
+    p_ld.add_argument("--log-path", default="/content/detached_job.log")
+    p_ld.add_argument("--pid-path", default="/content/detached_job.pid")
+    p_ld.add_argument("--status-path", default="/content/detached_job.status.json")
+    p_ld.add_argument("--env", action="append", default=[], help="KEY=VALUE")
+    p_ld.add_argument("--cmd-json", required=True, help="JSON list of command tokens")
+
+    p_pd = sub.add_parser("poll-detached", help="Poll detached Colab job status and tail log")
+    p_pd.add_argument("--session", "-s", required=True)
+    p_pd.add_argument("--log-path", default="/content/detached_job.log")
+    p_pd.add_argument("--status-path", default="/content/detached_job.status.json")
+    p_pd.add_argument("--tail", type=int, default=30)
 
     args = ap.parse_args(argv)
     if args.subcmd == "status":
@@ -409,6 +636,37 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if out.get("ok") else 2
     if args.subcmd == "stop-all":
         out = stop_all_sessions(dry_run=args.dry_run)
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0 if out.get("ok") else 2
+    if args.subcmd == "acquire":
+        prefs = [x.strip() for x in args.preference.split(",") if x.strip()]
+        out = acquire_gpu_session_with_fallback(args.session, prefs, timeout_sec=args.timeout)
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0 if out.get("ok") else 2
+    if args.subcmd == "launch-detached":
+        env_map: dict[str, str] = {}
+        for kv in args.env:
+            if "=" not in kv:
+                raise ValueError(f"Invalid --env entry (expected KEY=VALUE): {kv}")
+            k, v = kv.split("=", 1)
+            env_map[k] = v
+        out = launch_detached_job(
+            args.session,
+            json.loads(args.cmd_json),
+            log_path=args.log_path,
+            pid_path=args.pid_path,
+            status_path=args.status_path,
+            env=env_map,
+        )
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0 if out.get("ok") else 2
+    if args.subcmd == "poll-detached":
+        out = poll_detached_job(
+            args.session,
+            log_path=args.log_path,
+            status_path=args.status_path,
+            tail_lines=args.tail,
+        )
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 2
 
