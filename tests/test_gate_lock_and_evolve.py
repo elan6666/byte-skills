@@ -149,6 +149,11 @@ class TestSelfEvolve(unittest.TestCase):
 
             p1 = self_evolve.cmd_pulse(proj, cadence_days=7, force=False, check_update=False)
             self.assertTrue(p1["due"])
+            self.assertNotIn("subagentAudit", p1)
+            state = json.loads((proj / ".byte-os" / "evolve-state.json").read_text())
+            self.assertNotIn("subagentAudit", state)
+            proposals = json.loads((proj / ".byte-os" / "evolve-proposals.json").read_text())
+            self.assertNotIn("subagent-low-fanout", [p["id"] for p in proposals["proposals"]])
             self.assertTrue(p1["ok"])
             self.assertEqual(p1["status"], "healthy")
             self.assertEqual(p1["gateLocks"]["count"], 1)

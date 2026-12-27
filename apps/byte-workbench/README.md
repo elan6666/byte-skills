@@ -22,7 +22,7 @@ Run `node tests/handoff-bench.mjs` here to measure local file notifications
 and snapshots without model calls.
 
 Optional [session profiles](../../skills/byte-do/references/program.md) show
-a fixed model, effort levels and the last dated host observation. Prepared,
+a model, optional effort preferences and the last dated host observation. Prepared,
 on-demand and future roles do not count as active. The board does not send
 requests or change models.
 

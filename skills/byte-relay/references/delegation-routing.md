@@ -1,35 +1,13 @@
-# Delegation routing for expensive core work and cheap supervision
+# Delegation and job ownership
 
-Use this decision before creating a helper or transferring relay ownership.
-The job and the agent supervising it have separate lifecycles.
+Choose collaborators and methods to suit the task. Same-task subagents can
+investigate, implement and verify within their authorization. The owning
+session integrates the work and checks the result.
 
-| Situation | Route | Authority and completion |
-| --- | --- | --- |
-| Bounded check expected within about one hour and this turn | Authorized same-task subagent, optionally using a cheaper available model | Main session keeps the relay baton. Use a bounded wait or continue independent work; verify its result against files/runtime before accepting it. A trivial check may be done directly. |
-| Job expected to take at least about one hour or outlive this turn | Exact independent supervisor session, or an authorized scheduled monitor when no separate session is needed | Persist run identity and handoff, transfer the baton for cross-session work, verify both wake routes, then let the main turn end. If return wake is unverified, disclose possible manual resumption. |
-| No reliable live transport or target acknowledgement | Durable handoff plus explicit unverified-notification status | Do not infer that a created task, sent prompt, or open terminal is active supervision. Reconcile before retrying delivery or launching a job. |
-
-## Same-task subagent
-
-- Check that delegation is authorized by the user and current environment.
-  Model overrides are capability-dependent; record the actual model used rather
-  than treating a requested cheap model as proof it was selected.
-- Give the helper a narrow question, run ID, paths to bounded evidence, and a
-  clear return condition. Keep scientific or architectural changes with the
-  main owner unless separately authorized.
-- The helper shares this task's lifecycle. Do not register it in `sessions.json`
-  as an independent conversation or move `state.owner_session` to it. Its work
-  can be cited in the main task receipt after the main agent verifies it.
-- Do not launch an hours-long training process from a short-lived helper and
-  assume the process survives helper teardown. Confirm the process owner and
-  persistence boundary before launch; the durable main/supervisor runtime
-  should own any job that must continue after the helper finishes.
-- Waiting on a helper is not continuous main-agent reasoning, but repeated
-  wakeups, tool calls, and synthesis still consume model work. Do not use a
-  same-turn helper as an hours-long unattended monitor.
-- If a short job overruns the estimate, preserve its run ID and process owner,
-  then choose whether to finish in-turn or make an authorized durable handoff.
-  Do not silently convert a helper into an independent supervisor.
+A job that must survive its helper needs a durable run handle and a verified
+owner. Keep supervision with the current owner or arrange an authorized
+handoff. If acknowledgement is uncertain, retain the reservation and check
+delivery before retrying.
 
 ## Independent supervisor
 

@@ -23,7 +23,6 @@ import argparse
 from datetime import datetime, timezone
 import json
 import shutil
-import sqlite3
 from pathlib import Path
 import re
 import sys
@@ -229,64 +228,6 @@ def _evaluate_seminar_triggers(root_real: Path) -> list[dict[str, Any]]:
         return []
 
 
-def _audit_subagent_fanout(root_real: Path, hours: float = 24.0) -> dict[str, Any]:
-    """Read-only 24h subagent fanout check across Codex & Antigravity active lanes."""
-    prog = _load_program(root_real)
-    cutoff = int(utc_now().timestamp() - hours * 3600.0)
-    codex_db = Path.home() / ".codex" / "state_5.sqlite"
-    codex_conn = None
-    if codex_db.is_file():
-        try:
-            codex_conn = sqlite3.connect(f"file:{codex_db}?mode=ro", uri=True, timeout=1.0)
-        except sqlite3.Error:
-            codex_conn = None
-
-    lanes_audit: list[dict[str, Any]] = []
-    low_fanout: list[str] = []
-    try:
-        for lane in prog.get("lanes") or []:
-            lid = str(lane.get("id") or "")
-            owner = str(lane.get("owner") or "")
-            title = str(lane.get("title") or lid)
-            spawns = None
-            if owner.startswith("codex:app:") and codex_conn is not None:
-                uid = owner.split("codex:app:", 1)[1].strip()
-                try:
-                    row = codex_conn.execute(
-                        "SELECT count(*) FROM thread_spawn_edges e "
-                        "JOIN threads c ON c.id = e.child_thread_id "
-                        "WHERE e.parent_thread_id = ? AND c.created_at >= ?",
-                        (uid, cutoff),
-                    ).fetchone()
-                    spawns = int(row[0]) if row else 0
-                except sqlite3.Error:
-                    spawns = None
-            elif owner.startswith("antigravity:app:"):
-                uid = owner.split("antigravity:app:", 1)[1].strip()
-                tr = Path.home() / ".gemini/antigravity/brain" / uid / ".system_generated/logs/transcript.jsonl"
-                if tr.is_file():
-                    try:
-                        # Count invoke_subagent tool calls recorded in transcript
-                        txt = tr.read_text(encoding="utf-8", errors="ignore")
-                        spawns = txt.count('"toolName":"invoke_subagent"') + txt.count('"name":"invoke_subagent"')
-                        if spawns == 0:
-                            spawns = txt.count("invoke_subagent")
-                    except OSError:
-                        spawns = None
-            lanes_audit.append({"lane": lid, "owner": owner, "title": title, "spawns24h": spawns})
-            if spawns is not None and spawns < 4 and ("思考" in title or "主力" in title):
-                low_fanout.append(f"{lid}({spawns})")
-    finally:
-        if codex_conn is not None:
-            codex_conn.close()
-
-    return {
-        "hours": hours,
-        "lanes": lanes_audit,
-        "lowFanoutLanes": low_fanout,
-    }
-
-
 def _check_external_oracle(root_real: Path, max_age_hours: float = 48.0) -> dict[str, Any]:
     oracle_dir = _SCRIPT_DIR.parent.parent / "byte-research" / "scripts"
     if not (oracle_dir / "external_oracle_gate.py").is_file():
@@ -391,17 +332,6 @@ def cmd_pulse(
     encoded_count = rules_count + len(lock_results)
     stale_lanes = _find_stale_lane_docs(root_real)
     proposals = _mine_evolution_proposals(root_real, recent_events, stale_lanes)
-    subagent_audit = _audit_subagent_fanout(root_real)
-    if subagent_audit["lowFanoutLanes"]:
-        proposals.append({
-            "id": "subagent-low-fanout",
-            "kind": "low_subagent_fanout",
-            "severity": "info",
-            "title": f"部分主力思考车道近 24h 子 Agent 扇出偏低：{', '.join(subagent_audit['lowFanoutLanes'])}",
-            "evidenceCount": len(subagent_audit["lowFanoutLanes"]),
-            "evidence": subagent_audit["lowFanoutLanes"],
-            "suggestedAction": "遇到高难架构/统计拐点时自适应扇出 6–10 路正交 Subagent 深思。",
-        })
     oracle_freshness = _check_external_oracle(root_real)
     if not oracle_freshness.get("ok") and oracle_freshness.get("stale_topics"):
         proposals.append({
@@ -483,7 +413,6 @@ def cmd_pulse(
         "proposalsCount": len(proposals),
         "staleLaneDocsCount": len(stale_lanes),
         "seminarTriggersCount": len(seminar_triggers),
-        "subagentAudit": subagent_audit,
         "oracleFreshness": oracle_freshness,
         "attentionCount": int(att_payload.get("pendingCount", 0)),
         "fastPathBlockedCount": int(fast_res.get("blockedCount", 0)),
@@ -509,7 +438,6 @@ def cmd_pulse(
             "archivedInvalid": archived_locks,
             "locks": lock_results,
         },
-        "subagentAudit": subagent_audit,
         "oracleFreshness": oracle_freshness,
         "fastPath": {
             "blockedCount": int(fast_res.get("blockedCount", 0)),

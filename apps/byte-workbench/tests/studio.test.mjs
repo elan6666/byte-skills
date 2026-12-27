@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { studioModel } from "../public/studio.js";
+import { studioModel, effortLabel } from "../public/studio.js";
+
+test("unbound and active profiles share a model-only effort label", () => {
+  assert.equal(effortLabel(), "推理由会话决定");
+  assert.equal(effortLabel({ hard: "ultra", light: "low", standard: "high" }), "low / high / ultra");
+});
 const sessions = ["a", "b", "c"].map((i) => ({
   harness: "test",
   nativeId: i,

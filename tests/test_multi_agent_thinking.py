@@ -18,8 +18,9 @@ CONSUMERS = (
 def test_multi_agent_thinking_reference_is_synced():
     assert CANONICAL.exists(), "canonical multi-agent-thinking.md missing"
     expected = CANONICAL.read_bytes()
-    assert b"6\xe2\x80\x9310 orthogonal subagents (max 10)" in expected
-    assert b"Hard cap of 10 per session" in expected
+    for quota in [b"per session", b"hard cap", b"depth 1", b"15-minute"]:
+        assert quota not in expected.lower()
+    assert b"read-only" not in expected.lower()
     assert b"invoke_subagent" in expected
     assert b"spawn_agent" in expected
 
@@ -38,6 +39,8 @@ def test_multi_agent_thinking_reference_is_synced():
 
 def test_core_thinking_skills_reference_multi_agent_thinking():
     for rel in (
+        "skills/byte-do/SKILL.md",
+        "skills/byte-team/SKILL.md",
         "skills/byte-brainstorm/SKILL.md",
         "skills/byte-research/SKILL.md",
         "skills/byte-review/SKILL.md",

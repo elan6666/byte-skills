@@ -20,25 +20,16 @@ Keep material findings and failures together in the existing project record.
 For confirmation, fix the claim and evaluation before examining held-out results.
 Respect existing exposure history.
 
-Use a **two-tier execution and gate policy** so research velocity stays high:
-- **Tier-1 (Fast Exploration, Ablations & Baseline Runs)**: Do NOT require independent reviewer pre-approval, 15-minute peer red-team passes, or repeated offline wrapper loops before running real GPU/Colab experiments. Only enforce the hard safety invariants: zero touch to sealed holdout/blind splits, active resource lease / reserved-device protection, honest metrics, and immediate GPU/VM release upon completion.
-- **Tier-2 (Milestone Promotion, Freeze & Submission)**: Run full `audit-event`, `frozen_harness.py` checks, same-day prior-art card (`scripts/prior_art_card.py`), peer red-team where a peer exists, and independent reviewer sign-off on real empirical outcomes.
+Choose the research method, sequence, effort and [collaboration](references/multi-agent-thinking.md)
+that best answer the question. Adapt when evidence changes. An exploratory run
+does not need a milestone review. For promotion or publication, apply the
+project’s evaluation and independent sign-off requirements.
 
-Use current primary sources for changing facts. Distinguish observations,
-inferences and remaining uncertainty. Cite evidence where it supports a claim.
-Use the [evidence reference](references/evidence-contract.md) when verification
-or handoff needs it. For high-difficulty hypotheses, counterexample hunting, or
-branch pivots, adaptively invoke 3–10 orthogonal native subagents (up to 10 per
-session) per [multi-agent deep thinking](references/multi-agent-thinking.md)
-rather than relying on a single linear thought pass. Do not rewrite custody or
-scoring wrappers per experiment—plug thin model adapters into one audited
-[frozen eval harness](references/frozen-eval-harness.md) (`scripts/frozen_harness.py`),
-attach a validated same-day prior-art card (`scripts/prior_art_card.py`), and
-run a 15-minute peer red-team check at Tier-2 milestone/submission gates when a peer exists.
-Reuse existing outputs instead of
-duplicating records. Sync `<lane>/current.md` on every milestone delivery, and
-emit `SEMINAR_REQUEST: <topic>` (or run `byte-discuss/scripts/seminar_ctl.py`)
-whenever a major pivot, repeated HOLD, or cross-track decision arises.
+Use primary sources for changing facts. Separate observations from inferences
+and cite evidence where it supports a claim. Reuse the project’s
+[evaluation harness](references/frozen-eval-harness.md) when applicable.
+Keep [evidence](references/evidence-contract.md) with the result, including
+contrary findings. For a shared project, update its existing handoff at milestones.
 
 Respect the current scope, data boundaries and compute budget. A research
 question alone grants no authority to launch an experiment. Within an
