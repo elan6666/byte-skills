@@ -12,7 +12,7 @@ Keep a selected project route and respect its permissions.
 | Need | Native route (Antigravity / Modern Harness) | Byte fallback only when missing |
 | --- | --- | --- |
 | Waiting on training / long command | Attached handle, or background `run_command` with verified return on exit | `zero_token_loop.py wait-run` or host watcher |
-| Parallel research / deep thinking fan-out | `invoke_subagent` (3–10 orthogonal lenses, max 10/session), `define_subagent`, `run_workflow` (see [multi-agent-thinking.md](multi-agent-thinking.md)), or `swarm` (when `/swarm` active) | `byte-bridge` only for cross-app/external chats |
+| Parallel research / deep thinking fan-out | `invoke_subagent`, `define_subagent`, `run_workflow` (see [multi-agent-thinking.md](multi-agent-thinking.md)), or `swarm` (when `/swarm` active) | `byte-bridge` only for cross-app/external chats |
 | Recurring / timed check | Native `schedule` (`CronExpression` / `DurationSeconds`) | `zero_token_loop.py tick` (0-token polling) |
 | Live progress checklist | Native `update_steps` & `update_focus` | `.byte-os/workboard.json` for cross-session persistence |
 | Cross-chat / cross-harness handoff | Verify the selected peer and surface. Use the original native route if authorized and supported. | Follow [session routes](../../byte-bridge/references/session-routes.md). A [document handoff](document-handoff.md) can carry pinned evidence. An ACP worker and an existing desktop conversation have separate identities. |

@@ -11,6 +11,35 @@ import { resolveProfile } from '../../../skills/byte-do/scripts/program.mjs';
 import { applyTodoAction, emptyTodos } from '../../../skills/byte-do/scripts/todo.mjs';
 
 const levels={light:'medium',standard:'high',hard:'xhigh'};
+
+test('model-only profiles do not pin effort or turn a past observation into a change request', t => {
+  const {root,p,save}=fixture(t);
+  const owner='codex:app:owner';
+  p.pausedLanes=[{id:'writer',owner,title:'Editor',mode:'on_demand'}];
+  p.sessionProfiles=[{owner,model:'a'}, {name:'Helper',mode:'planned',model:'b'}];
+  save();
+  assert.equal(resolveProfile(root,owner).check,'unverified');
+  for (const effort of ['low','high','xhigh','max','ultra']) {
+    p.sessionReadbacks={[owner]:{at:'2025-01-03T00:00:00Z',model:'a',effort}};
+    save();
+    assert.equal(programHints(root,owner).profile.check,'model_matched');
+    for (const tier of ['light','standard','hard']) {
+      const r=resolveProfile(root,owner,tier);
+      assert.equal(r.check,'model_matched');
+      assert.equal(r.observed.effort,effort);
+      assert.equal(r.effort,undefined);
+      assert.equal(r.codexOptions,undefined);
+    }
+  }
+  p.sessionReadbacks[owner].model='other';
+  save();
+  assert.equal(resolveProfile(root,owner).check,'model_mismatch');
+  for (const invalid of [null,{}, {hard:'high'}, {...levels,extra:'max'}]) {
+    p.sessionProfiles[0].levels=invalid;
+    save();
+    assert.throws(()=>readProgram(root));
+  }
+});
 test('one model per endpoint, per-turn effort, scoped hints and separate historical observations',t=>{
   const {root,p,save}=fixture(t);
   const owner='codex:app:owner';
@@ -28,6 +57,9 @@ test('one model per endpoint, per-turn effort, scoped hints and separate histori
   assert.equal(resolveProfile(root,owner,'light').check,'matched');
   assert.equal(resolveProfile(root,owner,'hard').check,'effort_change');
   assert.deepEqual(resolveProfile(root,owner,'hard').codexOptions,{threadId:'owner',model:'a',thinking:'xhigh'});
+  p.sessionProfiles[0].levels = {...levels,hard:'ultra'};
+  save();
+  assert.equal(resolveProfile(root,owner,'hard').codexOptions.thinking,'ultra');
   assert.ok(!JSON.stringify(readProgram(root)).includes('privateText'));
   p.sessionReadbacks[owner].model='other';
   p.status='paused';save();

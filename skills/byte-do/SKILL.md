@@ -30,8 +30,7 @@ at milestones or when ownership or scope changes. Display state grants no execut
 
 ## Same-chat delegation
 
-Follow host rules for delegation. Keep acceptance with the main chat and
-verify returned work. Use [Bridge](../byte-bridge/SKILL.md) for an existing Bridge task or
+Choose [how to delegate](references/multi-agent-thinking.md) within the task. Use [Bridge](../byte-bridge/SKILL.md) for an existing Bridge task or
 authorized cross-chat delivery requiring it. Preserve the route, owner and
 task ID. Confirm actual intake and continuation separately from delivery.
 

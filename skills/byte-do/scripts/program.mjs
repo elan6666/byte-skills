@@ -95,8 +95,12 @@ function profiles(raw, owners) {
   const seen = new Set();
   return entries.map(p => {
     const tiers = ['light', 'standard', 'hard'];
-    required(p && label(p.model) && p.levels && Object.keys(p.levels).length === tiers.length &&
-      tiers.every(k => label(p.levels[k])));
+    required(p && label(p.model));
+    // Model-only profiles leave reasoning to the session. Observations never become defaults.
+    if (p.levels !== undefined) {
+      required(p.levels && Object.keys(p.levels).length === tiers.length &&
+        tiers.every(k => label(p.levels[k])));
+    }
     const {owner, model, levels} = p;
     if (owner === undefined) {
       required(label(p.name) && ['planned','on_demand'].includes(p.mode) && !seen.has(p.name));
@@ -112,7 +116,8 @@ function profiles(raw, owners) {
       Number.isFinite(Date.parse(obs.at)) && Date.parse(obs.at) <= Date.now()
       ? {model:obs.model, effort:obs.effort, at:obs.at} : null;
     const check = !observed ? 'unverified' :
-      observed.model === model && Object.values(levels).includes(observed.effort) ? 'in_range' : 'mismatch';
+      observed.model !== model ? 'mismatch' : !levels ? 'model_matched' :
+      Object.values(levels).includes(observed.effort) ? 'in_range' : 'mismatch';
     return {owner, model, levels, aliases, observed, check};
   });
 }
@@ -260,12 +265,12 @@ export function resolveProfile(root, session, difficulty='standard') {
   const lane = [...p.lanes,...p.pausedLanes].find(l=>l.owner===session);
   const claim = session === p.lead ? 'lead' : lane?.mode || lane?.claim;
   const {model,levels,observed} = profile;
-  const effort = levels[difficulty];
+  const effort = levels?.[difficulty];
   const check = !observed ? 'unverified' : observed.model !== model ? 'model_mismatch'
-    : observed.effort === effort ? 'matched' : 'effort_change';
+    : !levels ? 'model_matched' : observed.effort === effort ? 'matched' : 'effort_change';
   const result = {session,status:p.status,claim,difficulty,model,effort,observed,check};
   if (p.status === 'active' && !p.invalid.length && ['lead','claimed','prepared','on_demand'].includes(claim)
-      && session.startsWith('codex:app:') && ['low','medium','high','xhigh','max'].includes(effort)) {
+      && session.startsWith('codex:app:') && ['none','minimal','low','medium','high','xhigh','max','ultra'].includes(effort)) {
     result.codexOptions = {threadId:session.slice('codex:app:'.length),model,thinking:effort};
   }
   return result;

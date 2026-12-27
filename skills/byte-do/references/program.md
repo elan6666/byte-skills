@@ -28,7 +28,7 @@ session and select effort at a work boundary. For example, add these fields
 ```json
 {
   "sessionProfiles": [
-    {"owner":"alpha:app:a","model":"Model A","levels":{"light":"medium","standard":"high","hard":"xhigh"},"aliases":["Coordinator"]},
+    {"owner":"alpha:app:a","model":"Model A","aliases":["Coordinator"]},
     {"name":"Second reader","mode":"on_demand","model":"Model B","levels":{"light":"Research","standard":"Research","hard":"Research"}}
   ],
   "sessionReadbacks": {
@@ -46,8 +46,9 @@ handoff. The display compares a dated snapshot, never changes host settings
 and does not watch, start, or message a chat.
 
 `program.mjs profile --session alpha:app:a --difficulty hard` previews a single
-turn. Choose light for bounded routine work, standard by default and hard for
-uncertain decisions. A coordinator can use the returned Codex app options
+turn. Omit `levels` to leave reasoning effort to the session. This produces
+no effort override or change request, even when a readback exists. If a project
+explicitly specifies all three levels, a coordinator can use the returned Codex app options
 with an already authorized native message after checking the host, session,
 claim and current work. A prepared handoff has not been taken. Never send a
 dummy message to switch effort. If the host cannot change effort, retain

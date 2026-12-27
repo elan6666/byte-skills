@@ -12,7 +12,11 @@ Skip registration for read-only requests.
 Review the actual artifact and evidence. Choose review dimensions based on what
 could realistically make the result wrong, harmful, confusing, or incomplete.
 
-For research, apply **tiered review** (do not gate routine Tier-1 exploration, ablations, or baseline runs on pre-run reviewer approval): focus independent review at Tier-2 checkpoints when empirical evidence could change a claim, promotion, freeze, or paper direction. Check the strongest competing explanation and what the observations can distinguish. For major Tier-2 reviews, top-venue gates, or complex full-system audits, adaptively fan out 3–10 independent read-only native subagents (up to 10 per session: math/counterexamples, code/leakage, prior-art novelty, stats/denominators, baselines/budget, etc.) per [multi-agent deep thinking](references/multi-agent-thinking.md), then adjudicate as a single reviewer. Prefer Tier-2 submissions built on the project's [frozen eval harness](references/frozen-eval-harness.md) with a prior-art card and peer red-team pass attached. Routine experiments stay directly with their researcher under hard data-isolation and resource-release guards.
+For research, test the strongest competing explanation against the evidence.
+Choose [how to check it](references/multi-agent-thinking.md). Respect the
+project’s independent sign-off for promotion or publication. Exploratory work
+can proceed under the existing data and resource boundaries. Where applicable,
+check comparability against the [shared evaluation](references/frozen-eval-harness.md).
 
 ## Method
 

@@ -141,6 +141,11 @@ function normalizeLiveTeam(snapshot, model) {
   };
 }
 
+export function effortLabel(levels) {
+  if (!levels) return "推理由会话决定";
+  return [levels.light, levels.standard, levels.hard].join(" / ");
+}
+
 export function studioView(root, view, onMember) {
   const compute = computeWidget();
   let project,
@@ -365,7 +370,7 @@ export function studioView(root, view, onMember) {
       if (m.profile) {
         const {model,levels,observed,check} = m.profile;
         const line = el("div", "clean-model");
-        line.append(el("b", "", model), el("span", "", [levels.light,levels.standard,levels.hard].join(" / ")));
+        line.append(el("b", "", model), el("span", "", effortLabel(levels)));
         const note = el("small", check === "mismatch" ? "is-warn" : "",
           observed ? `${check === "mismatch" ? "与计划不符 · " : ""}上次核对 ${date(observed.at)} · ${check === "mismatch" ? observed.model + " · " : ""}${observed.effort}`
             : "计划配置 · 未核对宿主");
@@ -444,8 +449,8 @@ export function studioView(root, view, onMember) {
     if (team.slots?.length) {
       const slots = el("div", "clean-slots");
       for (const s of team.slots) {
-        const levels = [...new Set([s.levels.light, s.levels.standard, s.levels.hard])];
-        slots.append(el("span", "", `${s.name} · ${s.model} · ${levels.join(" / ")} · ${s.mode === "planned" ? "预留" : "按需"}，未连接`));
+        const levels = effortLabel(s.levels);
+        slots.append(el("span", "", `${s.name} · ${s.model} · ${levels} · ${s.mode === "planned" ? "预留" : "按需"}，未连接`));
       }
       roster.append(slots);
     }

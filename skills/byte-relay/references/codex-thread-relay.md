@@ -12,7 +12,7 @@ mid-flight, import it twice or use that exception for a new handoff.
 ## Select and connect
 
 Use this route for independent chats or long unattended work. For authorized
-short same-task helpers, follow [delegation routing](delegation-routing.md);
+same-task helpers, follow [delegation routing](delegation-routing.md);
 a native subagent keeps main ownership and is not a cross-chat replacement.
 
 1. Select the actual project and exact original main/supervisor chats. Creating
