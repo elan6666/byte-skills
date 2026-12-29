@@ -4,7 +4,7 @@
   "canonical_repository": "https://github.com/elan6666/byte-skills",
   "origin_repository": "https://github.com/elan6666/Session-bridge",
   "origin_commit": "7d60a11efafb55f33fe6e932927921cc9a184177",
-  "source_tree_sha256": "e474ea3f7976185ee5cc84169c8610431d4bda0934bb22e33e6f25c20b3417c9",
+  "source_tree_sha256": "d16524f4609ab68d11f6eff466ca682e60fa4aa54c226a8b655ba8c13c6b8797",
   "files": {
     ".agents/plugins/marketplace.json": "838c29a25dd8197e86e63e4aeed7818c2900a912cfcb98a05f8720a2d4517e76",
     "LICENSE": "c91baea7e85bcd8e3433b03d99474130fdb055366c65defbed82ddb0da26f8cd",
@@ -63,7 +63,7 @@
     "dist/src/cli/init.js": "3989c4bf746a7852cade3c1e110c0c696e651a14a70bf84b82cc1598699fbba0",
     "dist/src/cli/main.js": "0ee37d73f9b84e3098045f26a6a578012a4e3026390be7649ee6ef29833bcb12",
     "dist/src/cli/preflight.js": "b2797d4f0a2ab8126134ce4571cddc462b6ba2d549532a346113d3c9f0bbf2c6",
-    "dist/src/cli/quick.js": "27c530717cb616b1ff416641eab5efbe508d22035d1ef3d41361c6c4793a6f52",
+    "dist/src/cli/quick.js": "df6f0052f8946e2262d54e377afe564ae5a3e84013bb46d0a358f7a4422ba499",
     "dist/src/cli/recover.js": "252f922c45ef653c638cb5d183844bf9c1b367f891253ed129b3577a38267393",
     "dist/src/cli/report.js": "e02e5717a10872aea45db715cac95ed8a5aa81a26736a4712c781e9b2066e7ad",
     "dist/src/cli/request.js": "5c8056e0ac770fb63bcc480e86ab657b4f3029a452726cd4aa07c32cf1586a0b",

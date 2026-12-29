@@ -149,7 +149,11 @@ async function codexQueue(target:string, text:string):Promise<{messageId:string;
  }
  const match = /Queued message (\S+) for thread (\S+)/.exec(stdout);
  if (!match || !match[1] || !match[2]) throw new Error('投递返回无法解析：' + stdout.trim());
- return { messageId: match[1], threadId: match[2] };
+ // Codex may end the acknowledgement sentence with punctuation, outside the UUID.
+ const threadId = match[2].replace(/\.$/, '');
+ if (THREAD_RE.exec(threadId)?.[1] !== threadId || (THREAD_RE.exec(target)?.[1] === target && threadId !== target))
+  throw new Error('Codex returned a different or invalid thread ID');
+ return { messageId: match[1], threadId };
 }
 
 async function record(root:string, messageId:string, harness:string, target:string, text:string, state:string, reply?:string):Promise<void> {

@@ -77,6 +77,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="exec: original SessionBridge CLI arguments; stdin passes through unchanged")
     args = parser.parse_args(argv)
     try:
+        if args.command == "exec" and args.arguments[:1] == ["wake"]:
+            script = Path(__file__).resolve().with_name("desktop_wake.py")
+            return subprocess.run([sys.executable, "-I", "-B", str(script), *args.arguments[1:]]).returncode
         runtime = selected_runtime()
         manifest = verify_bundle(runtime)
         node = node_path()
