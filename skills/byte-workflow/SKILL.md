@@ -1,92 +1,34 @@
 ---
 name: byte-workflow
-description: Use when defining or running a saved workflow with roles and acceptance.
+description: Super Runner for Byte workflows, detached run recovery, zero-token event watching, and multi-GPU / Colab compute supervision.
 ---
 
-Only for actionable work in an enabled Workbench, reuse or establish
-[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
-Skip registration for read-only requests.
+# Byte Workflow · Super Runner
 
-# Byte Workflow
+Execute saved workflows, recover detached/interrupted outcomes, run zero-token event watchers, and manage remote GPU + authorized Colab compute pools without LLM polling loops.
 
-Apply relevant project and role guidance. Preserve user-selected defaults.
+## 1. Zero-Token Event Loop (No Cron Needed)
 
-## When to use
+When waiting on multi-agent events, GPU lease releases, or Codex queues, prefer one zero-token watcher over polling or background cron jobs:
 
-Use for a requested reusable process or an existing pinned workflow. Task length and Persistent mode alone require no workflow initialization.
+```bash
+python3 -B "$HOME/.agents/skills/byte-workflow/scripts/zero_token_watch.py" --project . --interval 20 --max-seconds 2400
+```
 
-## How work proceeds
+- Exits immediately when any active `program.json` lane emits a `.md` event, `.byte-os/compute-lease.json` changes, or a Codex queue stalls, and invokes `self_evolve.py auto-tick` automatically before returning.
+- Also consult [zero-token watcher guide](references/zero-token-loop.md) and [long-running-work](references/long-running-work.md).
 
-Use the project's pinned workflow, or define the objective, roles, acceptance, and transitions needed for a new one. Check live status when resuming or changing state. Choose how to execute the owned action. In a team, the step owner frames and accepts the work; assigned specialists produce their deliverables. Keep original assignment identities through return and recovery.
+## 2. Mode & Compute Pool Index (Progressive Disclosure)
 
-Keep one current objective per project. Record local directions as guidance; use an objective revision for a formal change to the objective or final acceptance. Treat milestones as intermediate evidence and attach each native Goal to its original delegated task. Record completed actions with evidence and the current revision. Use the [format and commands](references/format.md) for the corresponding operations.
+| Capability | Purpose | References & Scripts |
+| --- | --- | --- |
+| **Workflow Engine** | Define/run pinned workflows (`start-run`, `arm-run`, `return-run`, `ack-return`) | [format](references/format.md) · [high-trust-research-loop](references/high-trust-research-loop.md) · `scripts/{workflow,zero_token_runs}.py` |
+| **Detached Recovery** | Recover interrupted runs/outcomes across chats or external keepalive probes | [modes/auto.md](references/modes/auto.md) · `scripts/{external_keepalive,continuation_check,continuation_route}.py` |
+| **Compute & Colab Pool** | K-adaptive `Colab-first -> Server 5090` warm-worker & multi-slot pooling, verified stop-all | [colab-multi-gpu-playbook](references/colab-multi-gpu-playbook.md) · [modes/design-supervise.md](references/modes/design-supervise.md) · [workflow](references/workflow.md) · `scripts/{colab_pool,cloud_shard_runner}.py` |
 
-Use [Byte Team](../byte-team/SKILL.md) to configure a lead and worker roles
-across runs. For team-managed work outside a pinned workflow, the shared
-[queue](../byte-plan/references/team-queue.md) coordinates assignments.
-Close active team claims before pinning an engine workflow in that project.
-Use [Byte Status](../byte-status/SKILL.md) for a read-only progress request.
+## 3. Compute & Acceptance Discipline
 
-Use the [continuation guide](references/long-running-work.md) for supervised runs, waiting, and resumption. A valid return can resume the owner, who checks the evidence and executes the next action.
-
-For cross-session work, leave a concise resume point in the existing message
-or receipt. Include the outcome and current step, verified evidence, any
-blocker or unmet criterion, and the next authorized action. The recipient
-checks live workflow status and the relevant Git or run identity before
-continuing on the original route. See the
-[handoff contract](../byte-plan/references/agent-collaboration.md#resume-from-a-handoff).
-
-When a run requires observation beyond an attached wait, see the
-[zero-token watcher](references/zero-token-loop.md). Use the authorized
-route and avoid duplicate monitors. Installing a daemon or creating a
-schedule needs explicit authorization.
-
-For open-ended research, make one batch the unit of ownership and handoff.
-Let the researcher choose and revisit activities inside it. Record evidence
-at a decision or a real dependency. Keep formal evaluation and permissions
-in the project protocol. Existing pinned projects retain their own definition.
-
-## High-trust loop, compute pool & reporting discipline
-
-For multi-session or iterative research workflows, apply the
-[high-trust research loop](references/high-trust-research-loop.md):
-
-- **Minimal roster + on-demand red-team**: keep persistent sessions lean
-  (researcher(s), independent reviewer/editor, thin coordinator/writer) and
-  keep independent red-team/replay specialists paused until pre-freeze audits
-  or major mechanism disputes. Never override an explicit user pause order.
-- **Deterministic zero-token gates before compute or review**: push recurring
-  correctness, leakage, budget-parity, SHA-256, and immutability checks into
-  fast deterministic `preflight` and `audit-event` scripts rather than prose
-  rules. Turn every real bug caught by review into a permanent regression check.
-- **Unified compute pool (Remote GPU + Authorized Colab)**: keep the local
-  machine for coordination, writing, and light checks. Run heavy jobs on remote
-  GPUs (inspect load first, split GPUs cleanly across topics, avoid model
-  polling) or on user-authorized Google Colab (**DEV-ONLY slices/scripts only,
-  never formal holdouts or credentials, with full SHA-256 verification on
-  retrieved artifacts**).
-- **Cross-harness handoffs & shared state**: track cross-chat work in
-  `.byte-os/todos.json` (`todo.mjs`, synced with native `update_steps` /
-  `update_plan` and Workbench). Keep acknowledged event files immutable, verify
-  stable hashes before `ack`, and use verified steer/click delivery when routing
-  into Codex threads without resending queued messages. Cross-harness dynamic
-  quota balancing (`quotaBalancing.enabled` in `.byte-os/program.json`) is
-  **disabled by default** and activates only when explicitly opted in by the user
-  to balance heavy work toward the higher-quota harness and enforce a reserve floor.
-- **Linear versioning, full coverage & honest stopping**: assign monotonic
-  version IDs in the project's version registry, enforce full-dataset coverage
-  (no cherry-picking conditions) with matched strong controls, retract falsified
-  claims promptly, and keep formal holdouts sealed until explicit user approval.
-- **Milestone-only reporting**: avoid step-by-step chatter; report to the user
-  at verified milestones, major risk interceptions, or decision points, separated
-  by topic in 3 concise parts: plain-language context, a compact version/metric
-  table, and concrete changes or options.
-
-## Acceptance
-
-Before recording acceptance, run any deterministic gate and checks affected by
-the latest change against the final output and attach the resulting evidence.
-Treat mechanical gate pass and scientific acceptance as distinct stages. Advance
-when the current step's required evidence is verified. Mark the outcome complete
-when its overall criteria are met and the workflow reaches completion. Verify
-delivery, real execution, and continuation when the outcome includes a handoff.
+- **Colab-first, then RTX 5090 (`GPU 0`)**: For sanitized/non-sealed workloads that fit card VRAM, run `colab_pool.py acquire-multi` + `dispatch-multi-slot` (`warm-worker` preferred over multi-proc on T4; use `colab upload`, avoid concurrent `colab ssh`, and stop immediately on HTTP `412` while keeping acquired `K >= 1` cards). Fall back to server RTX 5090 (`GPU 0`) only when Colab fails/412-saturates, VRAM exceeds the Colab card, or raw `.h5ad` / sealed panels are required; keep `GPU 1` reserved for colleagues.
+- Keep sensitive/sealed/raw artifacts (`*.h5ad`, `heldout`, `kolf2.1j`, credentials) strictly out of Colab; verify SHA-256 on retrieved outputs.
+- Stop Colab runtimes via verified `-s <runtime-id>` (`colab_pool.py stop-all`) and confirm `Active assignments: 0` via `colab usage` before closing a lease.
+- Mechanical gate pass is never scientific acceptance; keep formal evaluation boundaries intact.

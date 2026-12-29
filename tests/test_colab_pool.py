@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills/byte-design-supervise/scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/byte-workflow/scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
@@ -166,6 +166,89 @@ class TestColabPool(unittest.TestCase):
             self.assertTrue(res["ok"])
             self.assertEqual(res["mode"], "chunked")
             self.assertEqual(res["chunks"], 2)
+
+    def test_acquire_multi_stops_gracefully_on_412(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        def _fake_run(cmd, **kw):
+            # Fast-fail env must be injected
+            self.assertEqual(kw["env"]["COLAB_CLI_ASSIGN_RETRIES"], "0")
+            if "worker_1" in cmd and "T4" in cmd:
+                return SimpleNamespace(returncode=0, stdout="Session READY", stderr="")
+            if "worker_1" in cmd:
+                return SimpleNamespace(returncode=1, stdout="", stderr="503 Service Unavailable")
+            return SimpleNamespace(
+                returncode=1,
+                stdout="",
+                stderr="Allocation refused (precondition failed 412). Too many active sessions.",
+            )
+
+        with tempfile.TemporaryDirectory() as td:
+            with patch.object(colab_pool.subprocess, "run", side_effect=_fake_run):
+                res = colab_pool.acquire_multi_sessions(
+                    max_cards=5,
+                    prefix="worker",
+                    preference=("A100", "T4"),
+                    config_dir=td,
+                    stagger_sec=0.0,
+                    cli_bin="/usr/local/bin/colab",
+                )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["acquiredCount"], 1)
+        self.assertTrue(res["limitReached412"])
+        self.assertIsNone(res["cards"][0]["configPath"])
+
+    def test_recommend_slots_and_dispatch_multi_slot_dry_run(self) -> None:
+        t4_warm = colab_pool.recommend_slots_for_card(15360, gpu_type="T4", est_job_vram_mb=2000, mode="warm-worker")
+        self.assertEqual(t4_warm["slotsPerCard"], 1)
+        self.assertFalse(t4_warm["fallbackToServer5090"])
+
+        # T4 multi-proc capped at 2 slots even if VRAM allows more (benchmark: 4-slot contended slower)
+        t4_mp = colab_pool.recommend_slots_for_card(15360, gpu_type="T4", est_job_vram_mb=1200, mode="multi-proc")
+        self.assertEqual(t4_mp["slotsPerCard"], 2)
+
+        huge = colab_pool.recommend_slots_for_card(15360, gpu_type="T4", est_job_vram_mb=18000, mode="warm-worker")
+        self.assertEqual(huge["slotsPerCard"], 0)
+        self.assertTrue(huge["fallbackToServer5090"])
+
+        plan = colab_pool.dispatch_multi_slot(
+            project_root=None,
+            shards=["f0", "f1", "f2", "f3"],
+            command_template="python3 run.py --shards {shards_csv}",
+            upload_paths=["sanitized_inputs.tar.gz"],
+            max_cards=2,
+            mode="warm-worker",
+            execute=False,
+        )
+        self.assertTrue(plan["ok"])
+        self.assertEqual(plan["mode"], "dry_run")
+        self.assertEqual(len(plan["buckets"]), 2)
+        self.assertTrue(plan["adaptive412Handling"])
+
+        with self.assertRaises(ValueError):
+            colab_pool.dispatch_multi_slot(
+                project_root=None,
+                shards=["f0"],
+                command_template="python3 run.py",
+                upload_paths=["secret_heldout_labels.npz"],
+                execute=False,
+            )
+
+    def test_ssh_run_falls_back_to_exec_on_255(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        def _fake_run(cmd, input=None, **kw):
+            if "ssh" in cmd:
+                return SimpleNamespace(returncode=255, stdout="", stderr="HTTP 429 too many ssh")
+            return SimpleNamespace(returncode=0, stdout="Tesla T4\n", stderr="")
+
+        with patch.object(colab_pool.subprocess, "run", side_effect=_fake_run):
+            res = colab_pool.ssh_run("s1", "nvidia-smi", identity="/tmp/fake_key", cli_bin="/usr/local/bin/colab")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["transport"], "exec_fallback")
+        self.assertIn("Tesla T4", res["stdout"])
 
 
 if __name__ == "__main__":
