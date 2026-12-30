@@ -9,11 +9,11 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REGISTRY = ROOT / "skills" / "byte-relay" / "scripts" / "session_registry.py"
-DIGEST = ROOT / "skills" / "byte-relay" / "scripts" / "session_digest.py"
-RECEIPT = ROOT / "skills" / "byte-relay" / "scripts" / "task_receipt.py"
-REVIEW_PACKAGE = ROOT / "skills" / "byte-relay" / "scripts" / "review_package.py"
-RELAY_STATE = ROOT / "skills" / "byte-relay" / "scripts" / "relay_state.py"
+REGISTRY = ROOT / "skills" / "byte-bridge" / "scripts" / "session_registry.py"
+DIGEST = ROOT / "skills" / "byte-bridge" / "scripts" / "session_digest.py"
+RECEIPT = ROOT / "skills" / "byte-bridge" / "scripts" / "task_receipt.py"
+REVIEW_PACKAGE = ROOT / "skills" / "byte-bridge" / "scripts" / "review_package.py"
+RELAY_STATE = ROOT / "skills" / "byte-bridge" / "scripts" / "relay_state.py"
 
 
 def run(command, **kwargs):

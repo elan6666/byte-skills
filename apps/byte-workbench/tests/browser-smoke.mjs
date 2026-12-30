@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import { exchange } from "../../../skills/byte-do/scripts/handoff.mjs";
 import { createWorkbench } from "../server.mjs";
 import { fixture, nativeFixture } from "./fixtures.mjs";
-import { bindAgent, createAgent } from "../../../skills/byte-plan/scripts/agents.mjs";
-import { changeBoard, readBoard, writeBoard } from "../../../skills/byte-plan/scripts/workboard.mjs";
+import { bindAgent, createAgent } from "../../../skills/byte-do/scripts/agents.mjs";
+import { changeBoard, readBoard, writeBoard } from "../../../skills/byte-do/scripts/workboard.mjs";
 const chrome = process.env.CHROME_BIN;
 if (!chrome) throw Error("Set CHROME_BIN to an installed Chromium executable.");
 const args = process.argv.slice(2),

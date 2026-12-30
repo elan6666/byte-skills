@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,symlinkSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {fixture} from './fixtures.mjs';
-import {readBoard,writeBoard,changeBoard,planProgress} from '../../../skills/byte-plan/scripts/workboard.mjs';
+import {readBoard,writeBoard,changeBoard,planProgress} from '../../../skills/byte-do/scripts/workboard.mjs';
 import {displaySnapshot} from '../lib/workboard.mjs';
 import {projectSnapshot} from '../lib/projection.mjs';
 import {createWorkbench} from '../server.mjs';

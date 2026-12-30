@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fixture } from './fixtures.mjs';
 import { hash } from '../lib/files.mjs';
-import { collectRecall, queryRecall } from '../../../skills/byte-status/scripts/recall.mjs';
+import { collectRecall, queryRecall } from '../../../skills/byte-do/scripts/recall.mjs';
 import { taskHistory } from '../lib/history.mjs';
 import { mergeHistory } from '../public/worklog.js';
 import { createWorkbench } from '../server.mjs';
@@ -60,7 +60,7 @@ test('note and Bridge symlinks cannot import other project data',t=>{
 });
 test('two separate CLI processes reconstruct the same source-backed memory without writes',t=>{
   const f=setup(t),file=join(f.root,'.byte-os/STATE.md'),before=hash(readFileSync(f.path)),stamp=statSync(file).mtimeMs;
-  const cli=resolve('../../skills/byte-status/scripts/recall.mjs');
+  const cli=resolve('../../skills/byte-do/scripts/recall.mjs');
   const first=spawnSync(process.execPath,[cli,'--project',f.root,'--query','数据库'],{encoding:'utf8'});
   assert.equal(first.status,0,first.stderr);const hit=JSON.parse(first.stdout).hits[0];
   const second=spawnSync(process.execPath,[cli,'--project',f.root,'--get',hit.id,'--sha256',hit.sha256],{encoding:'utf8'});

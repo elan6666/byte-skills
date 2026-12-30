@@ -9,7 +9,7 @@ checkpoints) instead of scientific progress.
 ## 1. Core Architecture: Frozen Base + Thin Model Plugin
 
 1. **Freeze one audited harness base per project** using the reusable
-   primitives in `skills/byte-research/scripts/frozen_harness.py`:
+   primitives in `skills/byte-do/scripts/frozen_harness.py`:
    - Atomic `0400` read-only canonical JSON anchors (`write_frozen_json` /
      `read_frozen_json`) with strict symlink and mode checks.
    - Strict schema validation (`validate_strict_schema`) rejecting `None`

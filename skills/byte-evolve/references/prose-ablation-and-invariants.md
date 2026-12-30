@@ -37,6 +37,16 @@ Supported rule types:
 - `max_bytes`: byte ceiling (`maxBytes`) to stop instruction docs from re-bloating.
 - `json_invariant`: dotted `jsonPath` with `op` in `exists | equals | not_equals | in`.
 
+### Mistake-Class Elimination Ladder (`correct`)
+
+When the same mistake class appears **twice**, fix it at the highest level that works instead of adding more prose:
+
+1. **Architecture**: give each state one owner and each task one supported path; delete dead alternatives an agent might copy.
+2. **Types / schema**: make illegal states unrepresentable so bad inputs fail immediately.
+3. **Rule / lint with repair hint**: enforce mechanically in `.byte-os/rules.json` or CI with an error message naming the exact fix (and prove it fails on a real past mistake via `positive_control`).
+4. **Behavior test**: assert observable outcomes, not implementation trivia.
+5. **Minimal prose (last resort)**: keep only irreducible judgment calls and pair each rule with whatever enforces it; delete duplicated prose beside a verified check.
+
 ## 2. Blinded A/B/C Instruction Ablation
 
 1. Prepare snapshots for **A** (full current prose), **B** (domain-only), **C** (minimal root):
@@ -53,6 +63,13 @@ Supported rule types:
      --run-dir .byte-os/doc-ablation/run-1
    ```
    Decision rule: start at `C`; keep `B` only if `median(B) - median(C) >= threshold`; keep `A` only if `median(A) - median(best_smaller) >= threshold`.
+
+### Blinding Non-Negotiables (`eval.md`)
+
+- Never put `eval`, `test`, `judge`, `experiment`, `rubric`, `score`, `compare`, `benchmark`, `candidate`, or `arena` in paths, filenames, or prompts seen by candidates.
+- Write organic user prompts with no chain-eliciting cues ("list which skills you used").
+- Judge outputs by sanitized labels only, never by model name; for pairwise judging, swap A/B order across two passes (counting flips as ties) and check for verbosity bias.
+- Include a negative-control task when a rule or skill edit could over-trigger unrelated work.
 
 ## 3. Stale Doc Detection & Reversible Archiving
 
@@ -128,3 +145,5 @@ Reference principles (`@poteto` / Lauren Tan, `poteto.fyi`):
 - **Don't Automate a Bad Loop**: cheap falsification and preregistered gate locks run before expensive compute.
 - **Prose → Code + Blinded A/B/C Ablation**: delete rules that do not beat simpler instructions in blind tests.
 - **Bug → Test**: turn every caught failure into a permanent rule/lock/property test, not another prose reminder.
+- **`correct` enforcement ladder**: fix recurring agent mistakes at the strongest layer first — architecture → types → lint with fix hint → test → docs last — and prove each check fails on a real past mistake (see `skills/byte-do/references/pstack/skills/correct/SKILL.pstack.md`).
+- **Blind-eval skill edits**: validate `SKILL.md` or prompt changes with blinded comparisons before promoting them (see `skills/byte-do/references/pstack/skills/poteto-mode/playbooks/authoring-a-skill.md` and `eval.md`).

@@ -369,6 +369,31 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.room-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+  padding: 2px 0;
+}
+
+.room-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.room-item-time {
+  font-size: 10.5px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sb-item-meta,
 .room-item-tag {
   font-size: 11px;
@@ -1667,7 +1692,9 @@ button.lane-trigger:hover { background: var(--soft); }
 }
 
 .room-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.room-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .room-title { margin: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-time-meta { font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-back { display: none; }
 
 .msg-stream {

@@ -20,6 +20,25 @@ Source and destination use their own routes independently. Keep connection,
 queue, receipt, reply and workflow acceptance distinct. Match by full native ID
 or a proven unique binding. Never guess the most recent session.
 
+## Opt-in Codex queue steering on macOS
+
+When the desktop owner connection is unavailable, normal `say` may fall back
+to the queue. A private `~/.byte-bridge/codex-steer.json` (mode 0600) can opt
+individual threads into a bounded UI action after that fallback. The file
+has `version` 1 and a `threads` object keyed by complete UUID. Each entry
+pins `project` (absolute working directory) and `title` (exact thread title).
+The active program lane, local title index, queue ID, delivery marker and
+text digest must match. The helper may briefly bring Codex forward and
+tries to restore the previous view and app. It never submits another copy.
+
+`--queue-only` skips both desktop routes and resume. Set
+`BYTE_BRIDGE_NO_STEER=1` to disable the UI fallback for one invocation.
+To disable it for a thread, remove its private registration. A pending or
+mixed queue, recent typing, uncertain UI identity or unavailable accessibility
+access can leave the message queued. Check `receipt` on the original delivery.
+A click alone does not prove receipt. Only the matching user message in the
+original thread establishes `received`.
+
 ## Cooperative inbox
 
 This is a local quick-message route for the eight app and CLI entries above.

@@ -4,9 +4,9 @@ import {mkdtempSync,rmSync,readFileSync,writeFileSync,mkdirSync,symlinkSync,exis
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {readBoard,writeBoard,changeBoard,emptyBoard,validateBoard} from '../../../skills/byte-plan/scripts/workboard.mjs';
-import {createAgent,agentDocument,agentContext,bindAgent,saveOrg,listAgents} from '../../../skills/byte-plan/scripts/agents.mjs';
-import {readyTasks,prepareTask,reconcileTask,resumeTask} from '../../../skills/byte-plan/scripts/collaboration.mjs';
+import {readBoard,writeBoard,changeBoard,emptyBoard,validateBoard} from '../../../skills/byte-do/scripts/workboard.mjs';
+import {createAgent,agentDocument,agentContext,bindAgent,saveOrg,listAgents} from '../../../skills/byte-do/scripts/agents.mjs';
+import {readyTasks,prepareTask,reconcileTask,resumeTask} from '../../../skills/byte-do/scripts/collaboration.mjs';
 function fixture(t){const root=mkdtempSync(join(tmpdir(),'byte-agents-'));t.after(()=>rmSync(root,{recursive:true,force:true}));return root;}
 const identity=(harness='codex',id='main')=>({harness,native_session_id:id,host_id:'host',profile_id:'native-profile',project_id:'project',runtime_generation:'generation'});
 function setup(t,{harness='zcode',id='worker',requestId='native-request'}={}){
@@ -73,7 +73,7 @@ test('workflow-engine projects retain their existing transitions and task owners
 });
 test('two project types can use the same real CLI with custom roles and task contracts',t=>{
  for(const [role,objective] of [['developer','修复并测试模块'],['researcher','检查数据并提交研究报告']]){
-  const root=fixture(t),script=new URL('../../../skills/byte-plan/scripts/agents.mjs',import.meta.url).pathname;
+  const root=fixture(t),script=new URL('../../../skills/byte-do/scripts/agents.mjs',import.meta.url).pathname;
   const run=spawnSync(process.execPath,[script,'--project',root,'--action','create','--id',role,'--title',objective],{encoding:'utf8'});assert.equal(run.status,0,run.stderr);assert.equal(JSON.parse(run.stdout).title,objective);
   const list=spawnSync(process.execPath,[script,'--project',root,'--action','list'],{encoding:'utf8'});assert.equal(list.status,0,list.stderr);assert.equal(JSON.parse(list.stdout).agents[0].id,role);
  }
@@ -88,7 +88,7 @@ test('an interrupted preparation resumes only the immutable request in its origi
 });
 
 test('CLI prepares, restores and reviews one original task using native-shaped observations',t=>{
- const f=setup(t),script=new URL('../../../skills/byte-plan/scripts/collaboration.mjs',import.meta.url).pathname;
+ const f=setup(t),script=new URL('../../../skills/byte-do/scripts/collaboration.mjs',import.meta.url).pathname;
  const files={context:f.context,sessions:f.sessions};for(const [name,data]of Object.entries(files))writeFileSync(join(f.root,name+'.json'),JSON.stringify(data));
  const cli=(...args)=>{const run=spawnSync(process.execPath,[script,'--project',f.root,...args],{encoding:'utf8'});assert.equal(run.status,0,run.stderr);return JSON.parse(run.stdout);};
  const p=cli('--action','prepare','--id','analyze','--context',join(f.root,'context.json'),'--sessions',join(f.root,'sessions.json'),'--deadline','2098-01-01T00:00:00Z');assert.equal(p.route,'bridge');

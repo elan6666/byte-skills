@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNNER = ROOT / "skills" / "byte-relay" / "scripts" / "run_event.py"
+RUNNER = ROOT / "skills" / "byte-bridge" / "scripts" / "run_event.py"
 
 
 class RunEventTests(unittest.TestCase):

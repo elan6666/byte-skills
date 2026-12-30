@@ -5,13 +5,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 CANONICAL = ROOT / "shared" / "multi-agent-thinking.md"
 CONSUMERS = (
-    "byte-brainstorm",
-    "byte-discuss",
     "byte-do",
-    "byte-plan",
-    "byte-research",
-    "byte-review",
-    "byte-team",
+    "byte-bridge",
 )
 
 
@@ -40,10 +35,7 @@ def test_multi_agent_thinking_reference_is_synced():
 def test_core_thinking_skills_reference_multi_agent_thinking():
     for rel in (
         "skills/byte-do/SKILL.md",
-        "skills/byte-team/SKILL.md",
-        "skills/byte-brainstorm/SKILL.md",
-        "skills/byte-research/SKILL.md",
-        "skills/byte-review/SKILL.md",
+        "skills/byte-bridge/SKILL.md",
         "skills/byte-do/references/native-capabilities.md",
     ):
         text = (ROOT / rel).read_text(encoding="utf-8")

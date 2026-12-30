@@ -14,17 +14,18 @@ export function byteBlocked(reason) { throw new BridgeError('byte_blocked', reas
 function regular(path) { if (!existsSync(path) || realpathSync(path) !== path || !lstatSync(path).isFile() || lstatSync(path).isSymbolicLink())
     byteBlocked('Pinned Byte source must be a canonical regular file: ' + path); return path; }
 function sourceFiles(root) {
-    const prefix = existsSync(join(root, 'skills', 'byte-relay')) ? 'skills/' : '', files = {};
-    for (const name of ['byte-relay', 'byte-workflow']) {
+    const prefix = existsSync(join(root, 'skills', 'byte-workflow')) ? 'skills/' : '', files = {};
+    const relayDir = existsSync(join(root, prefix + 'byte-relay', 'scripts', 'relay_state.py')) ? 'byte-relay' : 'byte-bridge';
+    for (const name of [relayDir, 'byte-workflow']) {
         const relative = prefix + name + '/scripts', dir = join(root, relative);
         if (!existsSync(dir) || realpathSync(dir) !== dir)
             byteBlocked('Byte source scripts unavailable: ' + dir);
-        for (const name of readdirSync(dir).filter(n => n.endsWith('.py')).sort()) {
-            const rel = relative + '/' + name;
+        for (const file of readdirSync(dir).filter(n => n.endsWith('.py')).sort()) {
+            const rel = relative + '/' + file;
             files[rel] = bytesSha(readFileSync(regular(join(root, rel))));
         }
     }
-    const relay_path = prefix + 'byte-relay/scripts/relay_state.py', engine_path = prefix + 'byte-workflow/scripts/workflow.py';
+    const relay_path = prefix + relayDir + '/scripts/relay_state.py', engine_path = prefix + 'byte-workflow/scripts/workflow.py';
     if (!files[relay_path] || !files[engine_path])
         byteBlocked('Byte helper and workflow engine are both required');
     return { files, relay_path, engine_path };

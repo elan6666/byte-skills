@@ -12,8 +12,38 @@ const button = (label, fn, cls) => {
   return b;
 };
 const harness = (id) => (id === "operator" ? "主持人" : id.startsWith("codex:") ? "Codex" : "Antigravity");
-const formatTime = (t) =>
-  new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+const BEIJING_PARTS_FMT = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+const beijingParts = (t) => {
+  if (!t && t !== 0) return null;
+  const d = t instanceof Date ? t : new Date(t);
+  if (!Number.isFinite(d.getTime())) return null;
+  const parts = {};
+  for (const item of BEIJING_PARTS_FMT.formatToParts(d)) {
+    if (item.type !== "literal") parts[item.type] = item.value;
+  }
+  return parts;
+};
+const formatTime = (t) => {
+  const p = beijingParts(t);
+  return p ? `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} 北京时间` : "";
+};
+const formatShortBeijingTime = (t) => {
+  const p = beijingParts(t);
+  return p ? `${p.month}-${p.day} ${p.hour}:${p.minute} 北京时间` : "";
+};
+const formatFullBeijingTime = (t) => {
+  const p = beijingParts(t);
+  return p ? `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second} 北京时间 (UTC+8)` : "";
+};
 const isWaiting = (m) => Number(m?.waitingUntil) > Date.now();
 
 function receiptRoute(d) {
@@ -483,7 +513,25 @@ export function mountRooms(api) {
       seat.title = m.id;
       seats.append(seat);
     }
-    heading.append(top, seats);
+    const roomTimeText = room.created
+      ? [
+          "创建 " + formatTime(room.created),
+          room.closed
+            ? "结束 " + formatTime(room.closed)
+            : room.lastAt && room.lastAt !== room.created
+              ? "最近发言 " + formatTime(room.lastAt)
+              : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
+    if (roomTimeText) {
+      const timeMeta = el("div", "dr-time", roomTimeText);
+      timeMeta.title = formatFullBeijingTime(room.lastAt || room.created);
+      heading.append(top, timeMeta, seats);
+    } else {
+      heading.append(top, seats);
+    }
 
     const log = el("div", "dr-log"),
       thread = el("div", "dr-thread");
@@ -495,10 +543,12 @@ export function mountRooms(api) {
       item.dataset.seq = m.seq;
       const body = el("div", "dr-body"),
         line = el("div", "dr-meta");
+      const seqNum = el("small", "dr-num", "#" + m.seq + " · " + formatTime(m.at));
+      seqNum.title = formatFullBeijingTime(m.at);
       line.append(
         el("b", null, label(m.actor)),
         el("small", null, harness(m.actor)),
-        el("small", "dr-num", "#" + m.seq + " · " + formatTime(m.at)),
+        seqNum,
       );
       if (writable)
         line.append(
@@ -646,6 +696,9 @@ export function mountRooms(api) {
       for (const r of data.rooms) {
         const entry = button("", () => choose(r.id), "dr-item");
         entry.setAttribute("aria-current", String(selected === r.id));
+        const roomTs = r.lastAt || r.created;
+        const shortTs = formatShortBeijingTime(roomTs);
+        if (shortTs) entry.title = `${r.title} · ${formatFullBeijingTime(roomTs)}`;
         entry.append(
           el("b", null, r.title),
           el(
@@ -654,7 +707,8 @@ export function mountRooms(api) {
             (r.closed ? "已结束" : r.members.length === 2 ? "双人" : r.members.length + " 方") +
               " · " +
               r.last +
-              " 条消息",
+              " 条消息" +
+              (shortTs ? " · " + shortTs : ""),
           ),
         );
         list.append(entry);

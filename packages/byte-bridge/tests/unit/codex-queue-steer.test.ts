@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { registeredTitle } from '../../src/adapters/codex/queue-steer.js';
+
+test('desktop queue steering requires a private local pin and a single matching live lane', t => {
+ const base = mkdtempSync(join(tmpdir(),'steer-scope-'));
+ t.after(() => rmSync(base,{recursive:true,force:true}));
+ const root = join(base,'bridge'), cwd = join(base,'project');
+ const control = join(cwd,'.byte-os');
+ mkdirSync(root);
+ mkdirSync(join(control,'coordination'),{recursive:true});
+ const thread = '11111111-2222-3333-4444-555555555555';
+ const title = 'Independent queue test';
+ const lane = {owner:'codex:app:'+thread,title};
+ const program = (lanes: typeof lane[], status = 'active') =>
+  writeFileSync(join(control,'program.json'),JSON.stringify({status,lanes}));
+ const config = join(root,'codex-steer.json');
+ const lookup = () => registeredTitle(root,thread,cwd);
+ program([lane]);
+ assert.equal(lookup(),undefined);
+ writeFileSync(config,JSON.stringify({version:1,threads:{[thread]:{project:cwd,title}}}),{mode:0o600});
+ assert.equal(lookup(),title);
+ assert.equal(registeredTitle(root,thread.slice(0,8),cwd),undefined);
+ assert.equal(registeredTitle(root,thread,cwd+'/other'),undefined);
+ chmodSync(config,0o644);
+ assert.equal(lookup(),undefined);
+ chmodSync(config,0o600);
+ program([lane,lane]);
+ assert.equal(lookup(),undefined);
+ program([{...lane,title:'Changed'}]);
+ assert.equal(lookup(),undefined);
+ program([]);
+ assert.equal(lookup(),undefined);
+ program([lane],'paused');
+ assert.equal(lookup(),undefined);
+ program([lane]);
+ writeFileSync(join(control,'coordination','paused.flag'),'');
+ assert.equal(lookup(),undefined);
+});

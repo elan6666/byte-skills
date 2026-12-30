@@ -1,4 +1,0 @@
-interface:
-  display_name: "Byte Design & Supervise"
-  short_description: "Track training runs and verify return to the owner"
-  default_prompt: "Use $byte-design-supervise for this training run. Preserve current ownership and verify observation and return within the authorized scope."

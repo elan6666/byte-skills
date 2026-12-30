@@ -33,6 +33,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 import audit_docs  # noqa: E402
+import expectation_audit  # noqa: E402
 import fast_router  # noqa: E402
 import gate_lock  # noqa: E402
 import watchdog  # noqa: E402
@@ -215,30 +216,36 @@ def _mine_evolution_proposals(
 
 
 def _evaluate_seminar_triggers(root_real: Path) -> list[dict[str, Any]]:
-    seminar_script = _SCRIPT_DIR.parent.parent / "byte-discuss" / "scripts"
-    if not (seminar_script / "seminar_ctl.py").is_file():
-        return []
-    if str(seminar_script) not in sys.path:
-        sys.path.insert(0, str(seminar_script))
-    try:
-        import seminar_ctl  # noqa: E402
-        res = seminar_ctl.evaluate_triggers(root_real, max_age_hours=12.0)
-        return list(res.get("triggers") or [])
-    except Exception:
-        return []
+    for cand in (
+        _SCRIPT_DIR.parent.parent / "byte-bridge" / "scripts",
+        _SCRIPT_DIR.parent.parent / "byte-discuss" / "scripts",
+    ):
+        if (cand / "seminar_ctl.py").is_file():
+            if str(cand) not in sys.path:
+                sys.path.insert(0, str(cand))
+            try:
+                import seminar_ctl  # noqa: E402
+                res = seminar_ctl.evaluate_triggers(root_real, max_age_hours=12.0)
+                return list(res.get("triggers") or [])
+            except Exception:
+                return []
+    return []
 
 
 def _check_external_oracle(root_real: Path, max_age_hours: float = 48.0) -> dict[str, Any]:
-    oracle_dir = _SCRIPT_DIR.parent.parent / "byte-research" / "scripts"
-    if not (oracle_dir / "external_oracle_gate.py").is_file():
-        return {"ok": True, "skipped": True, "stale_topics": []}
-    if str(oracle_dir) not in sys.path:
-        sys.path.insert(0, str(oracle_dir))
-    try:
-        import external_oracle_gate  # noqa: E402
-        return external_oracle_gate.check_freshness(root_real, max_age_hours=max_age_hours)
-    except Exception:
-        return {"ok": True, "skipped": True, "stale_topics": []}
+    for cand in (
+        _SCRIPT_DIR.parent.parent / "byte-do" / "scripts",
+        _SCRIPT_DIR.parent.parent / "byte-research" / "scripts",
+    ):
+        if (cand / "external_oracle_gate.py").is_file():
+            if str(cand) not in sys.path:
+                sys.path.insert(0, str(cand))
+            try:
+                import external_oracle_gate  # noqa: E402
+                return external_oracle_gate.check_freshness(root_real, max_age_hours=max_age_hours)
+            except Exception:
+                return {"ok": True, "skipped": True, "stale_topics": []}
+    return {"ok": True, "skipped": True, "stale_topics": []}
 
 
 def _append_action_log(root_real: Path, entry: dict[str, Any]) -> None:
@@ -332,6 +339,17 @@ def cmd_pulse(
     encoded_count = rules_count + len(lock_results)
     stale_lanes = _find_stale_lane_docs(root_real)
     proposals = _mine_evolution_proposals(root_real, recent_events, stale_lanes)
+    expectation = expectation_audit.scan_project(root_real, days=3.0, write=True)
+    for gap in expectation.get("gaps") or []:
+        proposals.append({
+            "id": f"expectation-gap-{gap['id']}",
+            "kind": "user_expectation_gap",
+            "severity": "P1" if gap.get("status") == "gap" else "info",
+            "title": f"近 3 天全端期望偏差（{gap.get('scope')}）：{gap.get('title')}",
+            "evidenceCount": int(gap.get("matchedRequests", 0)),
+            "evidence": [f"{s.get('harness')}:{s.get('session')}: {s.get('text','')[:80]}" for s in (gap.get("samples") or [])[:3]],
+            "suggestedAction": str(gap.get("detail") or ""),
+        })
     oracle_freshness = _check_external_oracle(root_real)
     if not oracle_freshness.get("ok") and oracle_freshness.get("stale_topics"):
         proposals.append({
@@ -355,7 +373,8 @@ def cmd_pulse(
     for prop in proposals[:4]:
         actions.append(f"[自进化提案] {prop['title']}")
     for trig in seminar_triggers[:3]:
-        actions.append(f"[自主研讨触发] {trig['title']} ({trig['kind']})")
+        kind = trig.get("kind") or trig.get("trigger") or "autonomous"
+        actions.append(f"[自主研讨触发] {trig['title']} ({kind})")
 
     fast_res = fast_router.scan_project(root_real, write_attention=False)
     wd_res = watchdog.check_project(root_real, write_attention=False)
@@ -363,14 +382,14 @@ def cmd_pulse(
         {
             "id": f"seminar:{t['dedupeKey']}",
             "source": "self_evolve",
-            "severity": "P1" if t["kind"] in ("repeated_hold", "decision_pivot") else "info",
+            "severity": "P1" if (t.get("kind") or t.get("trigger")) in ("repeated_hold", "decision_pivot") else "info",
             "kind": "autonomous_seminar_trigger",
             "title": t["title"],
-            "detail": t["reason"],
+            "detail": t.get("reason") or t.get("suggestedOpening") or "",
             "suggestRoom": {
                 "title": t["title"],
-                "members": t.get("recommendedMembers") or [],
-                "template": t["reason"],
+                "members": t.get("recommendedMembers") or t.get("members") or [],
+                "template": t.get("reason") or t.get("suggestedOpening") or "",
             },
         }
         for t in seminar_triggers[:5]
@@ -432,6 +451,11 @@ def cmd_pulse(
         "cadenceDays": cadence_days,
         "newEventsSinceLastPulse": new_events_count,
         "hygiene": hygiene,
+        "expectationAudit": {
+            "days": expectation.get("days", 3.0),
+            "gapCount": expectation.get("gapCount", 0),
+            "harnesses": expectation.get("harnesses", {}),
+        },
         "gateLocks": {
             "count": len(lock_results),
             "invalidCount": invalid_locks,
@@ -469,6 +493,26 @@ def cmd_pulse(
     }
 
 
+def cmd_auto_tick(
+    project: Path,
+    *,
+    event_threshold: int = 2,
+    cadence_hours: float = 6.0,
+) -> dict[str, Any]:
+    """Zero-token silent trigger: runs cmd_pulse only when new events or cadence warrant it (no cron needed)."""
+    return cmd_pulse(
+        project=project,
+        cadence_days=max(0.05, cadence_hours / 24.0),
+        force=False,
+        event_driven=True,
+        event_threshold=max(1, event_threshold),
+        check_update=False,
+        auto_apply_update=False,
+        auto_apply_safe=True,
+        verify_controls=True,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -483,11 +527,27 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("--auto-apply-safe", action="store_true", help="Reversibly archive invalid gate locks & log safe cleanups")
     pp.add_argument("--no-verify-controls", action="store_true")
     pp.add_argument("--json", action="store_true")
+
+    at = sub.add_parser("auto-tick", help="Lightweight entry/watcher hook for zero-cron event-driven self-evolution.")
+    at.add_argument("--project", type=Path, required=True)
+    at.add_argument("--event-threshold", type=int, default=2)
+    at.add_argument("--cadence-hours", type=float, default=6.0)
+    at.add_argument("--quiet", action="store_true")
+    at.add_argument("--json", action="store_true")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "auto-tick":
+        res = cmd_auto_tick(
+            project=args.project,
+            event_threshold=args.event_threshold,
+            cadence_hours=args.cadence_hours,
+        )
+        if not args.quiet:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
     res = cmd_pulse(
         project=args.project,
         cadence_days=args.cadence_days,

@@ -7,10 +7,11 @@ export type ByteSourcePin=z.infer<typeof pinSchema>;
 export const bytesSha=(bytes:Buffer|string)=>createHash('sha256').update(bytes).digest('hex');
 export function byteBlocked(reason:string):never{throw new BridgeError('byte_blocked',reason,'Explicitly bind/upgrade the project Byte source and reconcile its committed handoff; never fall back to standalone or mutate owner',3);}
 function regular(path:string){if(!existsSync(path)||realpathSync(path)!==path||!lstatSync(path).isFile()||lstatSync(path).isSymbolicLink())byteBlocked('Pinned Byte source must be a canonical regular file: '+path);return path;}
-function sourceFiles(root:string){const prefix=existsSync(join(root,'skills','byte-relay'))?'skills/':'',files:Record<string,string>={};
- for(const name of ['byte-relay','byte-workflow']){const relative=prefix+name+'/scripts',dir=join(root,relative);if(!existsSync(dir)||realpathSync(dir)!==dir)byteBlocked('Byte source scripts unavailable: '+dir);
- for(const name of readdirSync(dir).filter(n=>n.endsWith('.py')).sort()){const rel=relative+'/'+name;files[rel]=bytesSha(readFileSync(regular(join(root,rel))));}}
- const relay_path=prefix+'byte-relay/scripts/relay_state.py',engine_path=prefix+'byte-workflow/scripts/workflow.py';if(!files[relay_path]||!files[engine_path])byteBlocked('Byte helper and workflow engine are both required');return {files,relay_path,engine_path};}
+function sourceFiles(root:string){const prefix=existsSync(join(root,'skills','byte-workflow'))?'skills/':'',files:Record<string,string>={};
+ const relayDir=existsSync(join(root,prefix+'byte-relay','scripts','relay_state.py'))?'byte-relay':'byte-bridge';
+ for(const name of [relayDir,'byte-workflow']){const relative=prefix+name+'/scripts',dir=join(root,relative);if(!existsSync(dir)||realpathSync(dir)!==dir)byteBlocked('Byte source scripts unavailable: '+dir);
+ for(const file of readdirSync(dir).filter(n=>n.endsWith('.py')).sort()){const rel=relative+'/'+file;files[rel]=bytesSha(readFileSync(regular(join(root,rel))));}}
+ const relay_path=prefix+relayDir+'/scripts/relay_state.py',engine_path=prefix+'byte-workflow/scripts/workflow.py';if(!files[relay_path]||!files[engine_path])byteBlocked('Byte helper and workflow engine are both required');return {files,relay_path,engine_path};}
 function pinPath(root:string){return join(realpathSync(root),'.session-bridge','byte-source.json');}
 export function pinByteSource(root:string,raw:unknown,dryRun=false){const input=byteSourceInputSchema.parse(raw);if(!isAbsolute(input.source_root)||!isAbsolute(input.python_bin))byteBlocked('Explicit absolute Byte source root and Python binary required');const source_root=realpathSync(input.source_root),python_bin=regular(realpathSync(input.python_bin));
  const pin:ByteSourcePin={schema_version:1,source_root,source_commit:input.source_commit,python_bin,python_sha256:bytesSha(readFileSync(python_bin)),...sourceFiles(source_root)},path=pinPath(root),pin_sha256=digest(pin);

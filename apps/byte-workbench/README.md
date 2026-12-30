@@ -86,10 +86,10 @@ are redacted before indexing; avoid storing arbitrary secrets in notes.
 The same helper works from an installed `byte-status` skill, without this server:
 
 ```bash
-node skills/byte-status/scripts/recall.mjs --project /absolute/project --query 'database migration'
+node skills/byte-do/scripts/recall.mjs --project /absolute/project --query 'database migration'
 ```
 
-[Source scope, character budgets and limitations](../../skills/byte-status/references/project-recall.md).
+[Source scope, character budgets and limitations](../../skills/byte-do/references/project-recall.md).
 No new dependencies, model calls, monitors or execution authority are added.
 
 ## Status boundaries
@@ -170,4 +170,4 @@ ledger is `.byte-os/workboard.json`, with revision checks, locking and atomic wr
 
 Updated Byte skills tell the current host agent to maintain enabled project plans
 as discussion and work advance. This does not install a conversation watcher or
-call an extra model from the web app. [Agent instructions and schema](../../skills/byte-plan/references/workboard.md).
+call an extra model from the web app. [Agent instructions and schema](../../skills/byte-do/references/workboard.md).

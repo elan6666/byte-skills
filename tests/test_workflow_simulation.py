@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "skills" / "byte-relay" / "scripts"
+SCRIPTS = ROOT / "skills" / "byte-bridge" / "scripts"
 RELAY = SCRIPTS / "relay_state.py"
 REGISTRY = SCRIPTS / "session_registry.py"
 RECEIPT = SCRIPTS / "task_receipt.py"

@@ -9,6 +9,7 @@ import { ensureHubRoot, hubRoot } from '../core/hub.js';
 import { openStore } from '../core/database.js';
 import { BindingService } from '../core/bindings.js';
 import { serviceStatus, stopService } from './service.js';
+import { steerAfterQueue } from '../adapters/codex/queue-steer.js';
 import { openDesktopReturnOwner } from '../adapters/codex/desktop-return.js';
 const exec = promisify(execFile);
 const THREAD_RE = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/;
@@ -154,12 +155,15 @@ export function formatRows(rows) {
     const lines = rows.map(row => [row.harness.padEnd(8), row.target.slice(0, 38).padEnd(38), row.id.slice(0, 10).padEnd(11), row.updated.padEnd(24), row.cwd].join(' '));
     return [head, ...lines].join('\n');
 }
-async function codexQueue(target, text) {
+async function codexQueue(target, text, queueOnly = false) {
     const binary = process.env.BYTE_BRIDGE_CODEX_BIN ?? 'codex';
-    const env = { ...process.env, CODEX_HOME: codexHome() };
+    const home = codexHome();
+    const env = { ...process.env, CODEX_HOME: home };
+    const useResume = !queueOnly && (existsSync(join(home, 'app-server-control', 'app-server-control.sock')) || process.env.BYTE_BRIDGE_CODEX_RESUME === '1');
+    const cmdArgs = ['queue', '--thread', target, '--message', text, ...(useResume ? ['--resume'] : [])];
     let stdout = '';
     try {
-        const result = await exec(binary, ['queue', '--thread', target, '--message', text], { env, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
+        const result = await exec(binary, cmdArgs, { env, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
         stdout = result.stdout;
     }
     catch (error) {
@@ -227,11 +231,11 @@ export async function say(target, text, options) {
         await record(root, id, 'codex', threadId, text, 'sending');
         if (owner) {
             try {
-                nativeReceipt = await owner.start(id, wire);
+                nativeReceipt = await owner.send(id, wire);
             }
             catch {
                 await record(root, id, 'codex', threadId, text, 'uncertain');
-                return { ok: false, thread: threadId, delivery: id, state: 'uncertain', error: '桌面未确认启动。按原消息编号回读，不要再次入队或粘贴。' };
+                return { ok: false, thread: threadId, delivery: id, state: 'uncertain', error: '桌面未确认引导或启动。按原消息编号回读，不要再次入队或粘贴。' };
             }
             finally {
                 owner.close();
@@ -240,7 +244,7 @@ export async function say(target, text, options) {
         else {
             state = 'queued';
             try {
-                ({ messageId: nativeReceipt, threadId } = await codexQueue(threadId, wire));
+                ({ messageId: nativeReceipt, threadId } = await codexQueue(threadId, wire, options.queueOnly));
             }
             catch (error) {
                 await record(root, id, 'codex', threadId, text, 'uncertain');
@@ -249,6 +253,14 @@ export async function say(target, text, options) {
         }
         await record(root, id, 'codex', threadId, text, state);
         const result = { ok: true, thread: threadId, delivery: id, native_receipt: nativeReceipt, state };
+        if (state === 'queued' && !options.queueOnly && thread?.id === threadId) {
+            const steering = await steerAfterQueue({ root, home: codexHome(), thread: threadId, cwd: thread.cwd, native: nativeReceipt, delivery: id, wire }, () => observation(threadId, marker).received);
+            if (steering) {
+                result.steering = steering;
+                if (steering.received)
+                    result.state = 'received';
+            }
+        }
         if (options.waitMs <= 0)
             return result;
         const reply = await waitForReply(threadId, marker, options.waitMs);
@@ -279,8 +291,9 @@ function readReceipt(id) {
         const row = store.db.prepare('SELECT message_id,target,harness,state,created_at FROM hub_messages WHERE message_id=?').get(id);
         if (!row)
             return null;
-        const observed = row.harness === 'codex' ? observation(String(row.target), '[Byte Bridge message ' + id + ']') : { received: false };
-        return { ...row, journal_state: row.state, state: observed.reply ? 'completed' : observed.received ? 'received' : row.state, ...observed };
+        const target = String(row.target).replace(/^([a-f0-9-]{36})\.$/, '$1');
+        const observed = row.harness === 'codex' ? observation(target, '[Byte Bridge message ' + id + ']') : { received: false };
+        return { ...row, target, journal_state: row.state, state: observed.reply ? 'completed' : observed.received ? 'received' : row.state, ...observed };
     }
     finally {
         store.close();

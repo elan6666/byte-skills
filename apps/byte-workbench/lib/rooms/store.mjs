@@ -61,8 +61,10 @@ export class RoomStore {
       .prepare("SELECT actor AS id,label,fetched FROM members WHERE room=? ORDER BY rowid")
       .all(id);
     check(actor === host || members.some((m) => m.id === actor));
-    const { last } = this.db.prepare("SELECT coalesce(max(seq),0) AS last FROM posts WHERE room=?").get(id);
-    return { ...row, members, last };
+    const { last, lastAt } = this.db
+      .prepare("SELECT coalesce(max(seq),0) AS last, max(at) AS lastAt FROM posts WHERE room=?")
+      .get(id);
+    return { ...row, members, last, lastAt: lastAt ?? row.created };
   }
 
   list(actor, { before } = {}) {
@@ -80,9 +82,9 @@ export class RoomStore {
       .all(cursor, actor, host, actor, operator ? -1 : 13);
     const nextBefore = !operator && rows.length > 12 ? rows[11].position : null;
     const rooms = (nextBefore ? rows.slice(0, 12) : rows).map((r) => {
-      const { id, title, closed, members, last } = this.room(actor, r.id);
+      const { id, title, created, closed, members, last, lastAt } = this.room(actor, r.id);
       // The index never sends other discussions' posts or minutes to the model.
-      if (operator) return { id, title, closed, last, members };
+      if (operator) return { id, title, created, closed, last, lastAt, members };
       const fetchedThrough = members.find((m) => m.id === actor).fetched;
       const pending = this.delivery.pendingInfo(id, actor);
       return {

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // A program belongs to the checkout. It never starts a model or sends a message.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, lstatSync, watch } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, lstatSync, readFileSync, watch } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { validPath, folder, bytes, readRecord, publish } from './handoff.mjs';
 
@@ -289,6 +291,39 @@ export function programHints(root,session) {
     lanes:own.map(({id,claim,dir,current,handoff,events})=>({id,claim,dir,handoff,current,
       pending:events.filter(e=>e.state!=='handled').map(e=>({path:e.path,state:e.state}))}))};
 }
+function maybeRunSelfEvolveAutoTick(root) {
+  try {
+    const stateFile = join(root, '.byte-os', 'evolve-state.json');
+    let lastMs = 0;
+    if (existsSync(stateFile)) {
+      const prev = JSON.parse(readFileSync(stateFile, 'utf8'));
+      const t = Date.parse(prev?.lastPulseAt || '');
+      if (Number.isFinite(t)) lastMs = t;
+    }
+    const ageHours = lastMs ? (Date.now() - lastMs) / 3600000 : Infinity;
+    const here = dirname(fileURLToPath(import.meta.url));
+    const script = resolve(here, '..', '..', 'byte-evolve', 'scripts', 'self_evolve.py');
+    if (!existsSync(script)) return null;
+    if (ageHours >= 6) {
+      const out = execFileSync('python3', ['-B', script, 'auto-tick', '--project', root, '--event-threshold', '2', '--cadence-hours', '6'], {
+        encoding: 'utf8',
+        timeout: 15000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const parsed = JSON.parse(out);
+      return {
+        due: Boolean(parsed?.due),
+        status: parsed?.status || 'ok',
+        proposalsCount: parsed?.encodingHealth?.proposalsCount ?? 0,
+        gapCount: parsed?.expectationAudit?.gapCount ?? 0,
+      };
+    }
+    return { due: false, status: 'cached_fresh', ageHours: Number(ageHours.toFixed(2)) };
+  } catch {
+    return null;
+  }
+}
+
 if(import.meta.main){
   const {values:v,positionals:[action='status']}=parseArgs({allowPositionals:true,options:
     Object.fromEntries(['lane','id','hash','decision','session','difficulty'].map(k=>[k,{type:'string'}]))});
@@ -300,6 +335,10 @@ if(import.meta.main){
     const result=action==='profile'?resolveProfile(root,v.session,v.difficulty):
       action==='emit'?emitEvent(root,v):
       action==='wait'?await waitProgram(root):action==='ack'?acknowledge(root,v):readProgram(root);
+    if (action === 'status' && result && typeof result === 'object') {
+      const se = maybeRunSelfEvolveAutoTick(root);
+      if (se) result.selfEvolve = se;
+    }
     console.log(JSON.stringify(result));
     if(result?.invalid?.length||result?.unhandled?.some(e=>e.state==='conflict'))process.exitCode=2;
   }catch(e){console.error(e.message);process.exitCode=1;}

@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "skills/byte-workflow/scripts/workflow.py"
-RELAY = ROOT / "skills/byte-relay/scripts/relay_state.py"
+RELAY = ROOT / "skills/byte-bridge/scripts/relay_state.py"
 
 
 def hashref(path):

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Byte Relay"
-  short_description: "Cross-harness and Codex-task relay with supervised handoffs."
-  default_prompt: "Use $byte-relay to reconcile local ownership and receipts. Keep live delivery on the original authorized Bridge route."

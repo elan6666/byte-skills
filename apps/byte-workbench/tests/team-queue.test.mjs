@@ -5,9 +5,9 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {agentContext,createAgent,bindAgent,hash,listAgents,useAgentDocument} from '../../../skills/byte-plan/scripts/agents.mjs';
-import {readBoard, writeBoard, changeBoard} from '../../../skills/byte-plan/scripts/workboard.mjs';
-import {readyTasks, prepareTask, reconcileTask, resumeTask, closeTeamTask} from '../../../skills/byte-plan/scripts/collaboration.mjs';
+import {agentContext,createAgent,bindAgent,hash,listAgents,useAgentDocument} from '../../../skills/byte-do/scripts/agents.mjs';
+import {readBoard, writeBoard, changeBoard} from '../../../skills/byte-do/scripts/workboard.mjs';
+import {readyTasks, prepareTask, reconcileTask, resumeTask, closeTeamTask} from '../../../skills/byte-do/scripts/collaboration.mjs';
 
 const identity = (id, harness = 'codex') => ({
   harness, native_session_id:id, host_id:'host', profile_id:'profile',
@@ -110,7 +110,7 @@ test('concurrent CLI dispatch reserves a shared object once and exposes the real
   const f=fixture(t);
   f.task('first','content',{resources:['account:shop'],priority:80});
   f.task('second','ops',{resources:['account:shop']});
-  const script=new URL('../../../skills/byte-plan/scripts/collaboration.mjs',import.meta.url).pathname;
+  const script=new URL('../../../skills/byte-do/scripts/collaboration.mjs',import.meta.url).pathname;
   const sessions=join(f.root,'sessions.json');
   writeFileSync(sessions,JSON.stringify(f.sessions));
   const run=promisify(execFile);

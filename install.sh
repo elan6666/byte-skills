@@ -72,7 +72,18 @@ for target in "${TARGETS[@]}"; do
     continue
   fi
 
+  RETIRED_SKILLS=(
+    byte-auto byte-brainstorm byte-build byte-design-supervise
+    byte-discuss byte-future byte-plan byte-relay
+    byte-research byte-review byte-status byte-team
+  )
   mkdir -p "$target"
+  for retired in "${RETIRED_SKILLS[@]}"; do
+    if [[ -e "$target/$retired" ]]; then
+      rm -rf "$target/$retired"
+      echo "removed retired $retired from $target"
+    fi
+  done
   for skill_dir in "$REPO_DIR"/skills/*/; do
     name="$(basename "$skill_dir")"
     rm -rf "$target/$name"
@@ -81,7 +92,7 @@ for target in "${TARGETS[@]}"; do
       tar -C "$target/$name" -xf -
     echo "installed $name -> $target/$name"
   done
-  chmod +x "$target"/byte-relay/scripts/*.py 2>/dev/null || true
+  chmod +x "$target"/byte-bridge/scripts/*.py 2>/dev/null || true
   if [[ $BRIDGE_RUNTIME -eq 1 ]]; then
     python3 "$target/byte-bridge/scripts/bridge.py" bootstrap
   fi

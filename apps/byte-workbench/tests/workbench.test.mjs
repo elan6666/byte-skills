@@ -21,7 +21,7 @@ import { createWorkbench } from "../server.mjs";
 import { demoSnapshot } from "../lib/demo.mjs";
 import { taskHistory } from "../lib/history.mjs";
 import { displaySnapshot } from "../lib/workboard.mjs";
-import { writeBoard, changeBoard } from '../../../skills/byte-plan/scripts/workboard.mjs';
+import { writeBoard, changeBoard } from '../../../skills/byte-do/scripts/workboard.mjs';
 const empty = { sessions: () => ({ sessions: [], warnings: [] }) };
 test("project counts combine native harness catalogs without double counting project metadata", (t) => {
   const f = fixture();

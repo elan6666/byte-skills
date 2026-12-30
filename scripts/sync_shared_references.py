@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle canonical shared references into independently installed Byte skills."""
+"""Bundle canonical shared references into the 4 Super-Skill directories."""
 
 import argparse
 import shutil
@@ -12,36 +12,21 @@ CANONICAL = ROOT / "shared" / "evidence-contract.md"
 THINKING_CANONICAL = ROOT / "shared" / "multi-agent-thinking.md"
 HARNESS_CANONICAL = ROOT / "shared" / "frozen-eval-harness.md"
 CONSUMERS = (
-    "byte-auto",
-    "byte-build",
     "byte-do",
-    "byte-plan",
-    "byte-relay",
-    "byte-research",
-    "byte-review",
-    "byte-status",
+    "byte-bridge",
+    "byte-workflow",
 )
 THINKING_CONSUMERS = (
-    "byte-brainstorm",
-    "byte-discuss",
     "byte-do",
-    "byte-plan",
-    "byte-research",
-    "byte-review",
-    "byte-team",
+    "byte-bridge",
 )
 HARNESS_CONSUMERS = (
-    "byte-build",
     "byte-do",
-    "byte-plan",
-    "byte-research",
-    "byte-review",
 )
-
-
 LONG_CONSUMERS = (
-    "byte-auto", "byte-build", "byte-do", "byte-plan", "byte-research",
-    "byte-status", "byte-relay", "byte-design-supervise", "byte-workflow",
+    "byte-do",
+    "byte-bridge",
+    "byte-workflow",
 )
 
 
@@ -54,9 +39,9 @@ def copies():
         yield THINKING_CANONICAL, ROOT / "skills" / skill / "references" / THINKING_CANONICAL.name
     for skill in HARNESS_CONSUMERS:
         yield HARNESS_CANONICAL, ROOT / "skills" / skill / "references" / HARNESS_CANONICAL.name
-    source = ROOT / "skills" / "byte-auto"
+    source = ROOT / "skills" / "byte-workflow"
     for skill in LONG_CONSUMERS:
-        if skill != "byte-auto":
+        if skill != "byte-workflow":
             for relative in ("references/long-running-work.md", "scripts/continuation_check.py",
                              "scripts/continuation_route.py"):
                 yield source / relative, ROOT / "skills" / skill / relative

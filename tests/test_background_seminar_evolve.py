@@ -13,10 +13,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "skills/byte-bridge/scripts"))
-sys.path.insert(0, str(REPO / "skills/byte-discuss/scripts"))
+sys.path.insert(0, str(REPO / "skills/byte-bridge/scripts"))
 sys.path.insert(0, str(REPO / "skills/byte-evolve/scripts"))
-sys.path.insert(0, str(REPO / "skills/byte-research/scripts"))
-sys.path.insert(0, str(REPO / "skills/byte-design-supervise/scripts"))
+sys.path.insert(0, str(REPO / "skills/byte-do/scripts"))
+sys.path.insert(0, str(REPO / "skills/byte-workflow/scripts"))
 
 import codex_queue_guard  # noqa: E402
 import mount_rooms_mcp  # noqa: E402

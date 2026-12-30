@@ -1,68 +1,44 @@
 ---
 name: byte-do
-description: Use when the project or user selects Byte as its entry point. Keep ordinary work in the current harness.
+description: Super Router for Byte projects: entry activation, planning, brainstorming, research, implementation, review, status recall, and TodoList tracking.
 ---
 
-# Byte Do
+# Byte Do · Super Router
 
-## Maintain project guidance
+Use Byte as the unified project entry point while keeping ordinary reasoning, tool choice, and decomposition completely free in the current harness. Never add redundant quotas, capability caps, or artificial turn loops.
 
-Follow the user's current goal, project constraints and ownership. Choose
-the approach and checks. Revisit the approach when evidence changes. Examples,
-past solutions and optional process steps leave room for other methods.
-Use native tools. Load only what the task needs. Byte grants no new authority
-to change defaults, delegate, launch, schedule, publish or resume paused work.
+## 1. Entry & Shared State
 
-## Activate the project at entry
-
-Only for actionable work in an opted-in Workbench project, register the
-current session from the actual checkout on first use or participant change.
-Reuse verified registration. Skip read-only requests.
+Only for actionable work in an opted-in Workbench project, register the current session once (skip read-only queries):
 
 ```bash
 node "$HOME/.agents/skills/byte-do/scripts/activate.mjs"
+node "$HOME/.agents/skills/byte-do/scripts/program.mjs" status
 ```
 
-Use the installed path. Outside Codex pass the observed `--session harness:native-id`.
-Use `--task-id` only for verified participants and `--project` only for the
-same repository. Update the [existing board](../byte-plan/references/workboard.md)
-at milestones or when ownership or scope changes. Display state grants no execution authority.
+- Maintain cross-chat tasks in `.byte-os/todos.json` via `node "$HOME/.agents/skills/byte-do/scripts/todo.mjs"`, mirrored to native checklists (`update_steps` / `update_plan`).
+- `program.mjs status` automatically runs lightweight zero-cron `self_evolve.py auto-tick` when due or when new lane events arrive.
 
-## Same-chat delegation
+## 2. Mode Routing (Progressive Disclosure)
 
-Choose [how to delegate](references/multi-agent-thinking.md) within the task. Use [Bridge](../byte-bridge/SKILL.md) for an existing Bridge task or
-authorized cross-chat delivery requiring it. Preserve the route, owner and
-task ID. Confirm actual intake and continuation separately from delivery.
+Load only the specific reference/script needed for the current task:
 
-## Across sessions or harnesses
+| Mode | When to use | Reference & Tools |
+| --- | --- | --- |
+| **Plan** | Designing roadmaps, handoffs, workboards, or evaluation plans | [modes/plan.md](references/modes/plan.md) · [workboard](references/workboard.md) · `scripts/{agents,collaboration,team-queue,workboard}.mjs` |
+| **Brainstorm & Future** | Expanding options, challenging assumptions, or deferring backlog ideas | [modes/brainstorm.md](references/modes/brainstorm.md) · [modes/future.md](references/modes/future.md) · [multi-agent-thinking](references/multi-agent-thinking.md) |
+| **Research** | Investigating decisions under evaluation contracts & prior-art gates | [modes/research.md](references/modes/research.md) · [frozen-eval-harness](references/frozen-eval-harness.md) · `scripts/{frozen_harness,prior_art_card,external_oracle_gate}.py` |
+| **Build** | Implementing an assigned step in an existing workflow or project plan | [modes/build.md](references/modes/build.md) · [evidence-contract](references/evidence-contract.md) |
+| **Review** | Auditing a deliverable, plan, or milestone for material readiness | [modes/review.md](references/modes/review.md) |
+| **Status & Recall** | Checking progress, blockers, git/evidence recall, and remaining work | [modes/status.md](references/modes/status.md) · [project-recall](references/project-recall.md) · `scripts/recall.mjs` |
 
-For an authorized discussion in an enabled Byte room, use the original App's
-`byte_rooms` MCP tools. Read only the selected topic. A mention or summary
-grants no task authority and cannot establish that a peer woke up.
+### External method pack: pstack
 
-Prefer a short direct request for trivial work. For resumable or evidence-heavy
-work on a shared checkout, use a [document handoff](references/document-handoff.md).
-Send one pinned reference through the authorized route. Pass `--surface app` or
-`--surface cli` to activation when known for pending references. On conflict or
-interruption, inspect the original handoff before retrying. Keep independent
-work in separate outputs and verify results against the objective.
+`byte-do` vendors a pinned, read-only allowlist of `cursor/plugins/pstack` (MIT, `af458a9b16b3`) under `references/pstack/` (nested `SKILL.md` files renamed to `SKILL.pstack.md`). After selecting a Byte mode, run `node "$HOME/.agents/skills/byte-do/scripts/pstack.mjs" route "<task>"` or consult [pstack-routing](references/pstack-routing.md) to load the matching method file on demand. Read [ADAPTER.md](references/pstack/ADAPTER.md) to map Cursor names to the current harness; user instructions and Byte boundaries always override pstack text.
 
-When a project opts into [continuous collaboration](references/program.md),
-resume from the project objective, original claims and unresolved events.
-If configured, keep the chat model fixed and select effort by difficulty.
-Use the native host for authorized turns and check its readback when available.
-A handoff review closes one delivery. Check the project stop conditions
-before ending an ongoing assignment. Avoid redispatching live work.
+## 3. Delegation & Cross-App Boundaries
 
-## When state matters
-
-- Maintain the shared [project TodoList](references/todo.md) (`.byte-os/todos.json` + `.byte-os/TODO.md`) via `node "$HOME/.agents/skills/byte-do/scripts/todo.mjs"` when tracking cross-chat or cross-harness work; export to native `update_steps` (Antigravity) or `update_plan` (Codex) to keep host UI checklists aligned, and read native checklists with `todo.mjs native` / Byte Workbench.
-- Preserve [pinned workflows](../byte-workflow/SKILL.md) and their revision checks.
-- For a detached run or handback needing recovery, use [Byte Auto](../byte-auto/SKILL.md).
-  Prefer an attached wait for ordinary commands. Avoid model polling.
-- Respect the user's selected execution mode. Let the active host drive
-  iteration, including Persistent. Never add a second loop. Consult [host details](references/native-capabilities.md)
-  only for an actual capability gap.
-- For assigned roles follow the [assignment](../byte-plan/references/agent-collaboration.md).
-  Use [Byte Evolve](../byte-evolve/SKILL.md) for authorized durable improvements.
-  At phase boundaries (not routine single steps), run `python3 "$HOME/.agents/skills/byte-evolve/scripts/audit_docs.py" hygiene --project . --check-update` to detect upstream Byte updates and stale/bloated docs.
+- Within the current session, delegate freely via [multi-agent-thinking](references/multi-agent-thinking.md) (no hard depth/count caps).
+- Across independent desktop/CLI agent sessions, route through [Byte Bridge](../byte-bridge/SKILL.md).
+- For detached long runs, compute pools, and zero-token event watching, hand off to [Byte Workflow](../byte-workflow/SKILL.md).
+- For durable guidance/rule self-evolution and multi-harness expectation audits, use [Byte Evolve](../byte-evolve/SKILL.md).

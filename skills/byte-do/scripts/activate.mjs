@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { programHints } from './program.mjs';
 import { handoffHints } from './handoff.mjs';
-import { readBoard, sessionKey, writeBoard } from '../../byte-plan/scripts/workboard.mjs';
+import { readBoard, sessionKey, writeBoard } from './workboard.mjs';
 
 function checkout(path) {
   const root = realpathSync(path);

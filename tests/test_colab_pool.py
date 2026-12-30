@@ -250,6 +250,40 @@ class TestColabPool(unittest.TestCase):
         self.assertEqual(res["transport"], "exec_fallback")
         self.assertIn("Tesla T4", res["stdout"])
 
+    def test_default_high_tier_order_and_public_api_fallback(self) -> None:
+        from unittest.mock import patch
+        from types import SimpleNamespace
+
+        self.assertEqual(colab_pool.DEFAULT_GPU_FALLBACK_ORDER[0], "H100")
+        self.assertEqual(
+            colab_pool.DEFAULT_GPU_FALLBACK_ORDER,
+            ("H100", "A100:hm", "A100", "G4", "L4", "T4:hm", "T4"),
+        )
+        h100_mp = colab_pool.recommend_slots_for_card(81920, gpu_type="H100", est_job_vram_mb=4000, mode="multi-proc")
+        self.assertEqual(h100_mp["slotsPerCard"], 6)
+
+        seen_cmds: list[list[str]] = []
+
+        def _fake_run(cmd, **kw):
+            seen_cmds.append(list(cmd))
+            if "--public-api" in cmd and "H100" in cmd:
+                return SimpleNamespace(returncode=0, stdout="Session READY (H100)", stderr="")
+            return SimpleNamespace(returncode=1, stdout="", stderr="Error 503 Service Unavailable")
+
+        with patch.object(colab_pool.subprocess, "run", side_effect=_fake_run):
+            res = colab_pool.acquire_gpu_session_with_fallback(
+                "s_hi",
+                cli_bin="/usr/local/bin/colab",
+                public_api_fallback=True,
+            )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["gpu"], "H100")
+        self.assertEqual(res["channel"], "public_api")
+        self.assertEqual(len(seen_cmds), 2)
+        self.assertNotIn("--public-api", seen_cmds[0])
+        self.assertIn("--public-api", seen_cmds[1])
+        self.assertNotIn("--config", seen_cmds[1])
+
 
 if __name__ == "__main__":
     unittest.main()

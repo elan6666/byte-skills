@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKER = ROOT / "skills" / "byte-auto" / "scripts" / "continuation_check.py"
+CHECKER = ROOT / "skills" / "byte-workflow" / "scripts" / "continuation_check.py"
 NOW = "2026-10-23T10:00:00Z"
 
 

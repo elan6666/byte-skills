@@ -25,6 +25,7 @@ python3 -B "$HOME/.agents/skills/byte-workflow/scripts/zero_token_watch.py" --pr
 | **Workflow Engine** | Define/run pinned workflows (`start-run`, `arm-run`, `return-run`, `ack-return`) | [format](references/format.md) · [high-trust-research-loop](references/high-trust-research-loop.md) · `scripts/{workflow,zero_token_runs}.py` |
 | **Detached Recovery** | Recover interrupted runs/outcomes across chats or external keepalive probes | [modes/auto.md](references/modes/auto.md) · `scripts/{external_keepalive,continuation_check,continuation_route}.py` |
 | **Compute & Colab Pool** | K-adaptive `Colab-first -> Server 5090` warm-worker & multi-slot pooling, verified stop-all | [colab-multi-gpu-playbook](references/colab-multi-gpu-playbook.md) · [modes/design-supervise.md](references/modes/design-supervise.md) · [workflow](references/workflow.md) · `scripts/{colab_pool,cloud_shard_runner}.py` |
+| **Decision & Closure Ledger** | Append-only TSV trail for zero-waste cross-chat feedback closure & hillclimb discipline | [long-running-work](references/long-running-work.md) · `scripts/decision_log.py` |
 
 ## 3. Compute & Acceptance Discipline
 

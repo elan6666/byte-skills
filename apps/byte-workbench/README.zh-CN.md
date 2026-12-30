@@ -79,10 +79,10 @@ npm run demo
 也可直接使用随 `byte-status` 安装的独立脚本，无需启动工作台：
 
 ```bash
-node skills/byte-status/scripts/recall.mjs --project /absolute/project --query '验收条件'
+node skills/byte-do/scripts/recall.mjs --project /absolute/project --query '验收条件'
 ```
 
-[完整来源范围、字符预算与限制](../../skills/byte-status/references/project-recall.md)。
+[完整来源范围、字符预算与限制](../../skills/byte-do/references/project-recall.md)。
 这两项能力不增加 npm 依赖、模型调用、定时任务或执行权限。
 
 ## 状态如何理解
@@ -153,4 +153,4 @@ CHROME_BIN=/浏览器/绝对路径 node tests/browser-smoke.mjs \
 使用已更新的 Byte Do/Discuss/Plan/Build/Auto 时，当前 Agent 会根据讨论结果维护
 启用项目的任务板；网页本身不会监听所有聊天或调用另一个模型自动编造方案。
 
-[Agent 使用及字段说明](../../skills/byte-plan/references/workboard.md)。
+[Agent 使用及字段说明](../../skills/byte-do/references/workboard.md)。

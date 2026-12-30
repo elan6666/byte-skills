@@ -9,7 +9,7 @@ roles and monitor leases; it must not grant a second owner over Byte work.
 From this skill directory, use `bridge.py exec byte-source --project PATH
 --stdin --json` with JSON containing the absolute `source_root`, exact
 `source_commit`, and absolute `python_bin`. `source_root` is the Byte repository
-or installed skills root containing `byte-relay` and `byte-workflow`.
+or installed skills root containing `byte-bridge` and `byte-workflow`.
 Check the actual command schema with `exec describe` when needed.
 The state/source probe is read-only structural validation, not proof of an
 armed monitor. It must allow the initial unarmed start handoff to reach the

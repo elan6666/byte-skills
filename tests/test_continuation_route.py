@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 
-ROUTER = Path(__file__).resolve().parents[1] / "skills/byte-auto/scripts/continuation_route.py"
+ROUTER = Path(__file__).resolve().parents[1] / "skills/byte-workflow/scripts/continuation_route.py"
 
 
 class ContinuationRouteTests(unittest.TestCase):

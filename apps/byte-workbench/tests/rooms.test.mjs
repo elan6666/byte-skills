@@ -893,3 +893,22 @@ test("Stage 2 Antigravity same-project dispatchOnce, cross-harness isolation and
   assert.equal(dNoProj.route, "nextTurn");
   await assert.rejects(agCall("ag-lead", "dispatch", { roomId, target: agNoProj }));
 });
+
+test("RoomStore list(host) and read() include created and lastAt timestamps", async (t) => {
+  const f = await setup(t);
+  const roomId = await f.create([a, b]);
+  const beforeList = await f.call("operator", "list");
+  const initialRoom = beforeList.rooms.find((r) => r.id === roomId);
+  assert.ok(Number.isFinite(initialRoom.created), "room list should expose created timestamp");
+  assert.equal(initialRoom.lastAt, initialRoom.created, "initial lastAt falls back to created");
+
+  await new Promise((r) => setTimeout(r, 15));
+  await f.call("operator", "post", { roomId, requestId: randomUUID(), text: "第一条研讨发言" });
+  const afterList = await f.call("operator", "list");
+  const updatedRoom = afterList.rooms.find((r) => r.id === roomId);
+  assert.ok(updatedRoom.lastAt >= updatedRoom.created, "lastAt updates to latest post timestamp");
+  const page = await f.call("operator", "read", { roomId, after: 0 });
+  assert.equal(page.room.created, updatedRoom.created);
+  assert.equal(page.room.lastAt, updatedRoom.lastAt);
+  assert.equal(page.messages[0].at, updatedRoom.lastAt);
+});

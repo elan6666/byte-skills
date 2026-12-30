@@ -1,0 +1,614 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repo": "https://github.com/cursor/plugins",
+    "path": "pstack",
+    "commit": "af458a9b16b38f5777f6961c27cd628910380dfa",
+    "license": "MIT"
+  },
+  "extraFiles": [
+    {
+      "source": "LICENSE",
+      "file": "LICENSE"
+    },
+    {
+      "source": "skills/create-verification-skill/references/feature-map-example/README.md",
+      "file": "skills/create-verification-skill/references/feature-map-example/README.md"
+    },
+    {
+      "source": "skills/create-verification-skill/references/feature-map-example/create-note.md",
+      "file": "skills/create-verification-skill/references/feature-map-example/create-note.md"
+    },
+    {
+      "source": "skills/create-verification-skill/references/feature-map-example/search.md",
+      "file": "skills/create-verification-skill/references/feature-map-example/search.md"
+    }
+  ],
+  "entries": [
+    {
+      "name": "poteto-mode",
+      "kind": "skill",
+      "source": "skills/poteto-mode/SKILL.md",
+      "file": "skills/poteto-mode/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "总调度模式：匹配任务到 playbook 并把步骤原样抄进待办清单",
+      "triggers": ["poteto-mode", "poteto", "选 playbook", "rigorous workflow", "工程纪律", "土豆姐模式"]
+    },
+    {
+      "name": "worker",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/worker.md",
+      "file": "skills/poteto-mode/worker.md",
+      "byteMode": "build",
+      "use": "子代理/执行者工作准则：聚焦交付与实证回传",
+      "triggers": ["worker brief", "subagent brief", "执行者规范", "派活模板"]
+    },
+    {
+      "name": "poteto-agent",
+      "kind": "agent",
+      "source": "agents/poteto-agent.md",
+      "file": "agents/poteto-agent.md",
+      "byteMode": "build",
+      "use": "高纪律通用子代理角色说明",
+      "triggers": ["poteto-agent", "通用子代理", "严谨代理"]
+    },
+    {
+      "name": "how",
+      "kind": "skill",
+      "source": "skills/how/SKILL.md",
+      "file": "skills/how/SKILL.pstack.md",
+      "byteMode": "status",
+      "use": "解释子系统架构、数据流与模块归属",
+      "triggers": ["how does", "怎么运作", "怎么工作", "在哪里实现", "模块归属", "代码走读", "architecture walkthrough"]
+    },
+    {
+      "name": "why",
+      "kind": "skill",
+      "source": "skills/why/SKILL.md",
+      "file": "skills/why/SKILL.pstack.md",
+      "byteMode": "status",
+      "use": "追溯设计动机、历史取舍与阈值依据",
+      "triggers": ["why does", "为什么这样设计", "设计原因", "历史原因", "tradeoff", "design rationale", "postmortem"]
+    },
+    {
+      "name": "teach",
+      "kind": "skill",
+      "source": "skills/teach/SKILL.md",
+      "file": "skills/teach/SKILL.pstack.md",
+      "byteMode": "status",
+      "use": "结合 how 与 why，用通俗语言把一块工作彻底讲懂",
+      "triggers": ["teach me", "给我讲懂", "讲清楚", "explain this change", "帮我彻底理解"]
+    },
+    {
+      "name": "in-your-own-words",
+      "kind": "skill",
+      "source": "skills/in-your-own-words/SKILL.md",
+      "file": "skills/in-your-own-words/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "用自己的话复述用户目标与真实问题，先对齐意图",
+      "triggers": ["in your own words", "复述需求", "复述目标", "确认理解", "restate goal"]
+    },
+    {
+      "name": "bro",
+      "kind": "skill",
+      "source": "skills/bro/SKILL.md",
+      "file": "skills/bro/SKILL.pstack.md",
+      "byteMode": "status",
+      "use": "用大白话、去术语地重述上一条消息",
+      "triggers": ["说人话", "大白话", "bro", "plain language", "no jargon", "通俗点"]
+    },
+    {
+      "name": "reframe",
+      "kind": "skill",
+      "source": "skills/reframe/SKILL.md",
+      "file": "skills/reframe/SKILL.pstack.md",
+      "byteMode": "brainstorm",
+      "use": "列出模糊需求背后的专业术语和邻近领域做法，再重写描述",
+      "triggers": ["reframe", "专业术语", "重新表述", "相邻领域", "专家怎么称呼", "模糊需求"]
+    },
+    {
+      "name": "sharpen",
+      "kind": "skill",
+      "source": "skills/sharpen/SKILL.md",
+      "file": "skills/sharpen/SKILL.pstack.md",
+      "byteMode": "brainstorm",
+      "use": "把任务做得更深而不是更大，重写提示词",
+      "triggers": ["sharpen", "做深", "加深任务", "重写提示词", "深化问题", "sharpen prompt"]
+    },
+    {
+      "name": "architect",
+      "kind": "skill",
+      "source": "skills/architect/SKILL.md",
+      "file": "skills/architect/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "写代码前先勾勒类型、接口签名与模块边界并持续跟随",
+      "triggers": ["architect", "架构设计", "先设计接口", "模块结构", "design this", "sketch types"]
+    },
+    {
+      "name": "figure-it-out",
+      "kind": "skill",
+      "source": "skills/figure-it-out/SKILL.md",
+      "file": "skills/figure-it-out/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "没有现成 playbook 时，设计可审计的假设循环方案",
+      "triggers": ["figure it out", "大迁移", "开放难题", "auditable playbook", "自己想办法", "hypothesis loop"]
+    },
+    {
+      "name": "blast-radius",
+      "kind": "skill",
+      "source": "skills/blast-radius/SKILL.md",
+      "file": "skills/blast-radius/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "排查改动在 diff 之外可能破坏什么，并用实跑证明安全性",
+      "triggers": ["blast radius", "影响范围", "波及面", "会破坏什么", "what could this break", "side effects"]
+    },
+    {
+      "name": "benchmark-checklist",
+      "kind": "skill",
+      "source": "skills/benchmark-checklist/SKILL.md",
+      "file": "skills/benchmark-checklist/SKILL.pstack.md",
+      "byteMode": "research",
+      "use": "汇报或采信性能/实验数字前的 7 项核查清单",
+      "triggers": ["benchmark", "基准", "提速", "加速", "回归", "性能数字", "speedup", "吞吐", "延迟"]
+    },
+    {
+      "name": "tdd",
+      "kind": "skill",
+      "source": "skills/tdd/SKILL.md",
+      "file": "skills/tdd/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "明确要求 TDD 或有便宜本地测试目标时，先写失败测试再修",
+      "triggers": ["tdd", "failing test", "regression test", "先写测试", "回归测试", "测试驱动"]
+    },
+    {
+      "name": "create-verification-skill",
+      "kind": "skill",
+      "source": "skills/create-verification-skill/SKILL.md",
+      "file": "skills/create-verification-skill/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "为项目生成像真实用户一样驱动应用的本地验证技能与功能地图",
+      "triggers": ["create-verification-skill", "验证技能", "功能地图", "feature map", "控制技能", "端到端验证"]
+    },
+    {
+      "name": "maintain-verification-skill",
+      "kind": "skill",
+      "source": "skills/maintain-verification-skill/SKILL.md",
+      "file": "skills/maintain-verification-skill/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "定期校验并修正项目的验证技能和功能地图，避免漂移",
+      "triggers": ["maintain-verification-skill", "维护验证技能", "更新功能地图", "feature map drift"]
+    },
+    {
+      "name": "interrogate",
+      "kind": "skill",
+      "source": "skills/interrogate/SKILL.md",
+      "file": "skills/interrogate/SKILL.pstack.md",
+      "byteMode": "review",
+      "use": "对抗审查：只保留真实运行并证明成立的缺陷",
+      "triggers": ["对抗审查", "挑刺", "stress test", "adversarial", "找漏洞", "interrogate", "tear this apart", "blind spots"]
+    },
+    {
+      "name": "arena",
+      "kind": "skill",
+      "source": "skills/arena/SKILL.md",
+      "file": "skills/arena/SKILL.pstack.md",
+      "byteMode": "brainstorm",
+      "use": "并行生成 N 份方案，选最佳基底并嫁接其他方案的亮点",
+      "triggers": ["arena", "并行方案", "多方案竞选", "方案PK", "competing prototypes", "嫁接"]
+    },
+    {
+      "name": "swarm",
+      "kind": "skill",
+      "source": "skills/swarm/SKILL.md",
+      "file": "skills/swarm/SKILL.pstack.md",
+      "byteMode": "review",
+      "use": "扇出 N 个并行 worker 完成覆盖、探索或核查，并汇总成一份报告",
+      "triggers": ["swarm this", "并行扇出", "fan out", "多代理并行", "并行核查", "并行探索"]
+    },
+    {
+      "name": "ketchup",
+      "kind": "skill",
+      "source": "skills/ketchup/SKILL.md",
+      "file": "skills/ketchup/SKILL.pstack.md",
+      "byteMode": "status",
+      "use": "总结自用户上次发言以来的改动，并列出待拍板事项及决策依据",
+      "triggers": ["catch me up", "进度", "汇报", "现在什么情况", "啥情况", "ketchup", "待拍板"]
+    },
+    {
+      "name": "unslop",
+      "kind": "skill",
+      "source": "skills/unslop/SKILL.md",
+      "file": "skills/unslop/SKILL.pstack.md",
+      "byteMode": "review",
+      "use": "删去写作中的 AI 味、空话和模板腔",
+      "triggers": ["unslop", "去AI味", "AI腔", "去套话", "精简文案", "润色去废话"]
+    },
+    {
+      "name": "technical-writing",
+      "kind": "skill",
+      "source": "skills/technical-writing/SKILL.md",
+      "file": "skills/technical-writing/SKILL.pstack.md",
+      "byteMode": "review",
+      "use": "分层技术写作规范：Diátaxis 结构、Google 句法与 STE 规则",
+      "triggers": ["technical-writing", "技术文档", "diataxis", "写RFC", "写README", "文档规范"]
+    },
+    {
+      "name": "correct",
+      "kind": "skill",
+      "source": "skills/correct/SKILL.md",
+      "file": "skills/correct/SKILL.pstack.md",
+      "byteMode": "evolve",
+      "use": "把重复错误按 架构→类型→lint→测试→文档 的阶梯固化，并证明旧错必败",
+      "triggers": ["correct", "重复错误", "固化教训", "防止再犯", "encode mistake", "总是犯错"]
+    },
+    {
+      "name": "reflect",
+      "kind": "skill",
+      "source": "skills/reflect/SKILL.md",
+      "file": "skills/reflect/SKILL.pstack.md",
+      "byteMode": "evolve",
+      "use": "从当前会话记录中提炼可复用经验并路由成现有技能的具体改动",
+      "triggers": ["reflect", "复盘", "提炼经验", "沉淀到技能", "session reflection"]
+    },
+    {
+      "name": "no-prose",
+      "kind": "skill",
+      "source": "skills/no-prose/SKILL.md",
+      "file": "skills/no-prose/SKILL.pstack.md",
+      "byteMode": "evolve",
+      "use": "审计代理文档：可强制的规则下沉为代码/检查，其余用盲测消融裁剪",
+      "triggers": ["no-prose", "删掉AGENTS", "精简规则", "规则转代码", "ablation", "prose audit"]
+    },
+    {
+      "name": "typescript-best-practices",
+      "kind": "skill",
+      "source": "skills/typescript-best-practices/SKILL.md",
+      "file": "skills/typescript-best-practices/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "TypeScript 类型与代码最佳实践",
+      "triggers": ["typescript", ".ts", ".tsx", "ts best practices", "ts规范"]
+    },
+    {
+      "name": "playbook-investigation",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/investigation.md",
+      "file": "skills/poteto-mode/playbooks/investigation.md",
+      "byteMode": "research",
+      "use": "只读调查 playbook：回答 X 怎么工作、为什么这样实现、是否确定",
+      "triggers": ["investigation", "只读排查", "查一下原因", "确认是否"]
+    },
+    {
+      "name": "playbook-bug-fix",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/bug-fix.md",
+      "file": "skills/poteto-mode/playbooks/bug-fix.md",
+      "byteMode": "build",
+      "use": "缺陷修复 playbook：先复现、找根因、修复并以运行证据验证",
+      "triggers": ["bug fix", "修bug", "复现", "缺陷修复", "报错修复"]
+    },
+    {
+      "name": "playbook-feature",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/feature.md",
+      "file": "skills/poteto-mode/playbooks/feature.md",
+      "byteMode": "build",
+      "use": "新功能 playbook：从命名清晰的数据结构出发实现变更",
+      "triggers": ["new feature", "新功能", "开发功能", "加个功能"]
+    },
+    {
+      "name": "playbook-refactoring",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/refactoring.md",
+      "file": "skills/poteto-mode/playbooks/refactoring.md",
+      "byteMode": "build",
+      "use": "重构 playbook：保行为的前提下整理结构与调用",
+      "triggers": ["refactor", "重构", "整理结构", "保行为"]
+    },
+    {
+      "name": "playbook-prototype",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/prototype.md",
+      "file": "skills/poteto-mode/playbooks/prototype.md",
+      "byteMode": "brainstorm",
+      "use": "原型 playbook：用一次性小实验便宜地解决设计或实证分叉",
+      "triggers": ["prototype", "原型", "小实验", "快速验证", "throwaway sketch"]
+    },
+    {
+      "name": "playbook-hillclimb",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/hillclimb.md",
+      "file": "skills/poteto-mode/playbooks/hillclimb.md",
+      "byteMode": "research",
+      "use": "指标爬坡 playbook：围绕单一指标循环提假设、前后对照测量、胜出才保留",
+      "triggers": ["hillclimb", "爬坡", "提升指标", "优化指标", "metric", "持续提分"]
+    },
+    {
+      "name": "playbook-eval",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/eval.md",
+      "file": "skills/poteto-mode/playbooks/eval.md",
+      "byteMode": "evolve",
+      "use": "盲测评估 playbook：检验技能或提示词改动是否真让代理表现更好",
+      "triggers": ["skill eval", "盲测", "提示词评估", "a/b test skill", "消融评估"]
+    },
+    {
+      "name": "playbook-autonomous-run",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/autonomous-run.md",
+      "file": "skills/poteto-mode/playbooks/autonomous-run.md",
+      "byteMode": "plan",
+      "use": "长程自主执行 playbook：不中断地推进到明确验收点",
+      "triggers": ["autonomous run", "长程执行", "自主推进", "overnight run", "不达目标不停止"]
+    },
+    {
+      "name": "playbook-session-pickup",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/session-pickup.md",
+      "file": "skills/poteto-mode/playbooks/session-pickup.md",
+      "byteMode": "status",
+      "use": "交接续做 playbook：接手前一个代理的在途工作并核实状态",
+      "triggers": ["session pickup", "接手", "继续上一个会话", "交接续做", "resume in-flight"]
+    },
+    {
+      "name": "playbook-pause-safely",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/pause-safely.md",
+      "file": "skills/poteto-mode/playbooks/pause-safely.md",
+      "byteMode": "status",
+      "use": "安全暂停 playbook：留下可恢复的干净检查点",
+      "triggers": ["pause safely", "安全暂停", "先停一下", "暂停检查点", "suspend work"]
+    },
+    {
+      "name": "playbook-multi-phase-plan",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/multi-phase-plan.md",
+      "file": "skills/poteto-mode/playbooks/multi-phase-plan.md",
+      "byteMode": "plan",
+      "use": "多阶段规划 playbook：拆解跨阶段可独立验证的交付单元",
+      "triggers": ["multi-phase", "多阶段", "分阶段计划", "路线图", "roadmap"]
+    },
+    {
+      "name": "playbook-perf-issue",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/perf-issue.md",
+      "file": "skills/poteto-mode/playbooks/perf-issue.md",
+      "byteMode": "research",
+      "use": "性能排查 playbook：基于基线定位瓶颈并验证收益",
+      "triggers": ["perf issue", "性能问题", "太慢", "卡顿", "耗时", "slow"]
+    },
+    {
+      "name": "playbook-runtime-forensics",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/runtime-forensics.md",
+      "file": "skills/poteto-mode/playbooks/runtime-forensics.md",
+      "byteMode": "research",
+      "use": "运行时取证 playbook：用插桩排查内存泄漏、空转或偶发异常",
+      "triggers": ["runtime forensics", "内存泄漏", "memory leak", "cpu空转", "运行时排查", "偶发故障"]
+    },
+    {
+      "name": "playbook-authoring-a-skill",
+      "kind": "playbook",
+      "source": "skills/poteto-mode/playbooks/authoring-a-skill.md",
+      "file": "skills/poteto-mode/playbooks/authoring-a-skill.md",
+      "byteMode": "evolve",
+      "use": "编写技能 playbook：写或改 SKILL.md 时的结构与验证标准",
+      "triggers": ["authoring a skill", "写技能", "改技能", "edit skill", "create skill"]
+    },
+    {
+      "name": "principle-attack-the-premise",
+      "kind": "principle",
+      "source": "skills/principle-attack-the-premise/SKILL.md",
+      "file": "skills/principle-attack-the-premise/SKILL.pstack.md",
+      "byteMode": "research",
+      "use": "同一前提下两次修复都失败时，直接检验前提本身",
+      "triggers": ["同一个前提", "连续失败", "两次修复都失败", "attack the premise", "换个假设"]
+    },
+    {
+      "name": "principle-boundary-discipline",
+      "kind": "principle",
+      "source": "skills/principle-boundary-discipline/SKILL.md",
+      "file": "skills/principle-boundary-discipline/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "校验集中在系统边界，内部逻辑保持纯净可测",
+      "triggers": ["boundary discipline", "边界校验", "系统边界"]
+    },
+    {
+      "name": "principle-build-the-lever",
+      "kind": "principle",
+      "source": "skills/principle-build-the-lever/SKILL.md",
+      "file": "skills/principle-build-the-lever/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "非平凡工作先造脚本/工具来执行或证明，而不是手工做",
+      "triggers": ["build the lever", "先造工具", "写脚本批量", "自动化验证"]
+    },
+    {
+      "name": "principle-encode-lessons-in-structure",
+      "kind": "principle",
+      "source": "skills/principle-encode-lessons-in-structure/SKILL.md",
+      "file": "skills/principle-encode-lessons-in-structure/SKILL.pstack.md",
+      "byteMode": "evolve",
+      "use": "重复写第二遍的说明应固化为 lint、类型或脚本检查",
+      "triggers": ["encode lessons", "固化规则", "教训进代码", "写第二遍"]
+    },
+    {
+      "name": "principle-exhaust-the-design-space",
+      "kind": "principle",
+      "source": "skills/principle-exhaust-the-design-space/SKILL.md",
+      "file": "skills/principle-exhaust-the-design-space/SKILL.pstack.md",
+      "byteMode": "brainstorm",
+      "use": "面对无先例的 UI 或架构决定时，做 2–3 个原型并排对比",
+      "triggers": ["exhaust the design space", "多原型对比", "设计空间"]
+    },
+    {
+      "name": "principle-experience-first",
+      "kind": "principle",
+      "source": "skills/principle-experience-first/SKILL.md",
+      "file": "skills/principle-experience-first/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "产品与范围取舍时优先体验，宁少而精",
+      "triggers": ["experience first", "体验优先", "功能取舍", "少而精"]
+    },
+    {
+      "name": "principle-explain-the-number",
+      "kind": "principle",
+      "source": "skills/principle-explain-the-number/SKILL.md",
+      "file": "skills/principle-explain-the-number/SKILL.pstack.md",
+      "byteMode": "research",
+      "use": "采信或汇报数字前先解释限制因素并排除测错对象",
+      "triggers": ["explain the number", "解释数字", "数字可信吗", "eval result", "指标异常"]
+    },
+    {
+      "name": "principle-fix-root-causes",
+      "kind": "principle",
+      "source": "skills/principle-fix-root-causes/SKILL.md",
+      "file": "skills/principle-fix-root-causes/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "调试时追到系统首次出错处修复根因，而非打补丁",
+      "triggers": ["root cause", "根因", "治本", "别打补丁"]
+    },
+    {
+      "name": "principle-foundational-thinking",
+      "kind": "principle",
+      "source": "skills/principle-foundational-thinking/SKILL.md",
+      "file": "skills/principle-foundational-thinking/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "先定对核心数据结构与共享状态，再写下游逻辑",
+      "triggers": ["foundational thinking", "数据结构优先", "底层结构"]
+    },
+    {
+      "name": "principle-guard-the-context-window",
+      "kind": "principle",
+      "source": "skills/principle-guard-the-context-window/SKILL.md",
+      "file": "skills/principle-guard-the-context-window/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "大输出与重复读取交给子代理，主线程只留摘要",
+      "triggers": ["context window", "上下文窗口", "上下文太长", "压缩上下文"]
+    },
+    {
+      "name": "principle-laziness-protocol",
+      "kind": "principle",
+      "source": "skills/principle-laziness-protocol/SKILL.md",
+      "file": "skills/principle-laziness-protocol/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "倾向删减和最小改动，避免不必要的抽象层",
+      "triggers": ["laziness protocol", "最小改动", "不要过度抽象", "简化diff"]
+    },
+    {
+      "name": "principle-make-operations-idempotent",
+      "kind": "principle",
+      "source": "skills/principle-make-operations-idempotent/SKILL.md",
+      "file": "skills/principle-make-operations-idempotent/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "让命令与循环在崩溃、重启、重试后收敛到一致终态",
+      "triggers": ["idempotent", "幂等", "重试安全", "崩溃恢复"]
+    },
+    {
+      "name": "principle-migrate-callers-then-delete-legacy-apis",
+      "kind": "principle",
+      "source": "skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.md",
+      "file": "skills/principle-migrate-callers-then-delete-legacy-apis/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "同波次迁移调用方并删除旧 API，不留兼容层",
+      "triggers": ["delete legacy", "迁移调用方", "删旧接口", "兼容层"]
+    },
+    {
+      "name": "principle-minimize-reader-load",
+      "kind": "principle",
+      "source": "skills/principle-minimize-reader-load/SKILL.md",
+      "file": "skills/principle-minimize-reader-load/SKILL.pstack.md",
+      "byteMode": "review",
+      "use": "减少阅读层数与隐式状态，折叠单调用者包装",
+      "triggers": ["reader load", "可读性", "阅读负担", "太绕了"]
+    },
+    {
+      "name": "principle-model-the-domain",
+      "kind": "principle",
+      "source": "skills/principle-model-the-domain/SKILL.md",
+      "file": "skills/principle-model-the-domain/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "分支繁多或跨文件重复假设形状时，显式建模领域状态",
+      "triggers": ["model the domain", "领域建模", "状态建模"]
+    },
+    {
+      "name": "principle-never-block-on-the-human",
+      "kind": "principle",
+      "source": "skills/principle-never-block-on-the-human/SKILL.md",
+      "file": "skills/principle-never-block-on-the-human/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "可逆工作不要停下来问“要不要做”，直接推进并汇报",
+      "triggers": ["never block", "别停下来问", "可逆操作直接做"]
+    },
+    {
+      "name": "principle-outcome-oriented-execution",
+      "kind": "principle",
+      "source": "skills/principle-outcome-oriented-execution/SKILL.md",
+      "file": "skills/principle-outcome-oriented-execution/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "重写/迁移直接收敛到目标架构，不为临时中间态堆兼容代码",
+      "triggers": ["outcome oriented", "目标导向", "直接收敛"]
+    },
+    {
+      "name": "principle-prove-it-works",
+      "kind": "principle",
+      "source": "skills/principle-prove-it-works/SKILL.md",
+      "file": "skills/principle-prove-it-works/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "宣告完成前针对真实产物实跑验证，不信代理信号或“编译过了”",
+      "triggers": ["prove it works", "证明有效", "实跑验证", "真实验证"]
+    },
+    {
+      "name": "principle-redesign-from-first-principles",
+      "kind": "principle",
+      "source": "skills/principle-redesign-from-first-principles/SKILL.md",
+      "file": "skills/principle-redesign-from-first-principles/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "新需求融入旧设计时，从第一性原理重新审视结构",
+      "triggers": ["first principles", "第一性原理", "从头设计"]
+    },
+    {
+      "name": "principle-separate-before-serializing-shared-state",
+      "kind": "principle",
+      "source": "skills/principle-separate-before-serializing-shared-state/SKILL.md",
+      "file": "skills/principle-separate-before-serializing-shared-state/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "并发写入同一资源时优先消除共享，必要时再结构化串行",
+      "triggers": ["shared state", "并发写入", "共享状态", "竞态"]
+    },
+    {
+      "name": "principle-sequence-verifiable-units",
+      "kind": "principle",
+      "source": "skills/principle-sequence-verifiable-units/SKILL.md",
+      "file": "skills/principle-sequence-verifiable-units/SKILL.pstack.md",
+      "byteMode": "plan",
+      "use": "多步工作拆成各自结束于可验证状态的小单元，逐个验证",
+      "triggers": ["verifiable units", "可验证单元", "拆小步", "分步验证"]
+    },
+    {
+      "name": "principle-subtract-before-you-add",
+      "kind": "principle",
+      "source": "skills/principle-subtract-before-you-add/SKILL.md",
+      "file": "skills/principle-subtract-before-you-add/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "先删死代码、冗余校验和桩引用，再在更简基底上叠加",
+      "triggers": ["subtract before you add", "先减后加", "先删后写", "清理死代码"]
+    },
+    {
+      "name": "principle-test-behavior-not-implementation",
+      "kind": "principle",
+      "source": "skills/principle-test-behavior-not-implementation/SKILL.md",
+      "file": "skills/principle-test-behavior-not-implementation/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "测试断言用户可观察行为，不耦合内部实现细节",
+      "triggers": ["test behavior", "测行为", "别测实现细节"]
+    },
+    {
+      "name": "principle-type-system-discipline",
+      "kind": "principle",
+      "source": "skills/principle-type-system-discipline/SKILL.md",
+      "file": "skills/principle-type-system-discipline/SKILL.pstack.md",
+      "byteMode": "build",
+      "use": "用类型让非法状态不可表示，边界解析外部数据",
+      "triggers": ["type system", "类型纪律", "非法状态不可表示"]
+    }
+  ]
+}

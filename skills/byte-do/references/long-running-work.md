@@ -228,3 +228,38 @@ external blocker. Repeated negative evidence should refine the question or
 identify an actual constraint, not generate endless identically failing runs.
 On completion, remove obsolete monitors, retain receipts and explain the result
 and its evidence limits. A stage-complete message must not imply overall success.
+
+## Decision & Feedback Closure Ledger (show-me-your-work)
+
+For long-running or multi-chat projects, keep one append-only TSV ledger (default
+`.byte-os/decisions.tsv`) managed by `scripts/decision_log.py` so no review
+score, counterexample, peer suggestion, or pivot is ever dropped across chats:
+
+`ts	phase	source	decision	why	evidence	result`
+
+- **Append-only**: never edit or delete historical rows; supersede wrong calls or
+  resolved items with a new row sharing the same `source`.
+- **Zero-waste closure**: register every editor rating, counterexample, and
+  actionable recommendation with `register-feedback` (`result=open`, explicit
+  `owner`), then close each item via `resolve` with status
+  `adopted | deferred_slow_track | rejected_with_reason` plus an evidence pointer.
+- **Session pickup**: start each new chat or takeover with
+  `decision_log.py start --agent <id> --prior-range <range>`.
+- **Pre-handoff gate**: run
+  `decision_log.py verify --file .byte-os/decisions.tsv --project . --fail-on-open`
+  before sealing a milestone so unaddressed feedback fails loudly. When risk
+  warrants it, have a different model family scan the ledger and transcript and
+  end with a short `Attention` section (`reviewed by <model>`).
+
+## Hillclimb Experiment Discipline
+
+When iterating on a single measurable metric against a target:
+
+1. Ground the workload first, pick one metric + direction, and freeze a
+   sensitivity-checked harness that prints error count and work done.
+2. Pair the target with a minimum iteration floor so a lucky early win cannot
+   prematurely stop the loop.
+3. Change one variable per iteration, log every attempt (kept or reverted) in
+   the decision TSV, accept only improvements beyond noise with green regression
+   gates, and revert everything else in full.
+

@@ -395,11 +395,41 @@ function relativeTime(iso) {
   return new Date(ts).toLocaleDateString("zh-CN");
 }
 
+const BEIJING_PARTS_FMT = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+function beijingParts(val) {
+  if (!val && val !== 0) return null;
+  const d = val instanceof Date ? val : new Date(val);
+  if (!Number.isFinite(d.getTime())) return null;
+  const parts = {};
+  for (const item of BEIJING_PARTS_FMT.formatToParts(d)) {
+    if (item.type !== "literal") parts[item.type] = item.value;
+  }
+  return parts;
+}
+
 function formatTime(val) {
-  if (!val) return "";
-  const d = new Date(val);
-  if (!Number.isFinite(d.getTime())) return "";
-  return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  const p = beijingParts(val);
+  return p ? `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} 北京时间` : "";
+}
+
+function formatShortBeijingTime(val) {
+  const p = beijingParts(val);
+  return p ? `${p.month}-${p.day} ${p.hour}:${p.minute} 北京时间` : "";
+}
+
+function formatFullBeijingTime(val) {
+  const p = beijingParts(val);
+  return p ? `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second} 北京时间 (UTC+8)` : "";
 }
 
 function memberLabel(id) {
@@ -2031,16 +2061,28 @@ function renderRooms({ stickBottom = false } = {}) {
     list.append(el("div", { className: "empty-note", textContent: "暂无研讨" }));
   } else {
     for (const r of state.rooms) {
+      const roomTs = r.lastAt || r.created;
+      const shortTs = formatShortBeijingTime(roomTs);
       list.append(
         el(
           "button",
           {
             type: "button",
             className: `room-item${state.activeRoomId === r.id && state.roomMode !== "new" ? " active" : ""}`,
+            title: shortTs ? `${r.title} · ${formatFullBeijingTime(roomTs)}` : r.title,
             onclick: () => openRoom(r.id),
           },
-          el("span", { className: "room-item-name", textContent: r.title }),
-          r.closed ? el("span", { className: "room-item-tag", textContent: "结束" }) : null,
+          el(
+            "div",
+            { className: "room-item-main" },
+            el(
+              "div",
+              { className: "room-item-top" },
+              el("span", { className: "room-item-name", textContent: r.title }),
+              r.closed ? el("span", { className: "room-item-tag", textContent: "结束" }) : null,
+            ),
+            shortTs ? el("span", { className: "room-item-time tabular", textContent: shortTs }) : null,
+          ),
         ),
       );
     }
@@ -2254,7 +2296,27 @@ function renderRooms({ stickBottom = false } = {}) {
             renderRooms();
           },
         }),
-        el("h2", { className: "room-title", textContent: room.title }),
+        el(
+          "div",
+          { className: "room-head-text" },
+          el("h2", { className: "room-title", textContent: room.title }),
+          room.created
+            ? el("div", {
+                className: "room-time-meta tabular",
+                textContent: [
+                  `创建 ${formatTime(room.created)}`,
+                  room.closed
+                    ? `结束 ${formatTime(room.closed)}`
+                    : room.lastAt && room.lastAt !== room.created
+                      ? `最近发言 ${formatTime(room.lastAt)}`
+                      : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                title: formatFullBeijingTime(room.lastAt || room.created),
+              })
+            : null,
+        ),
       ),
       writable
         ? el("button", {
@@ -2293,7 +2355,11 @@ function renderRooms({ stickBottom = false } = {}) {
           "div",
           { className: "msg-meta" },
           el("span", { className: "msg-author", textContent: memberLabel(m.actor) }),
-          el("span", { className: "tabular", textContent: `#${m.seq} · ${formatTime(m.at)}` }),
+          el("span", {
+            className: "tabular",
+            textContent: `#${m.seq} · ${formatTime(m.at)}`,
+            title: formatFullBeijingTime(m.at),
+          }),
         ),
         m.replyTo
           ? el("div", { className: "msg-ref", textContent: `回复 #${m.replyTo}` })

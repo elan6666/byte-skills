@@ -19,7 +19,7 @@ def _load(rel: str, name: str):
 
 
 def test_frozen_harness_anchor_schema_blind_score_and_watch(tmp_path: Path):
-    fh = _load("skills/byte-research/scripts/frozen_harness.py", "frozen_harness")
+    fh = _load("skills/byte-do/scripts/frozen_harness.py", "frozen_harness")
 
     # 1. Atomic 0400 frozen JSON + tamper detection
     p = tmp_path / "anchor.json"
@@ -131,7 +131,7 @@ def test_dual_route_doctor_classification():
 
 
 def test_cloud_shard_runner_idempotent_ledger_and_typed_manifest():
-    cs = _load("skills/byte-design-supervise/scripts/cloud_shard_runner.py", "cloud_shard_runner")
+    cs = _load("skills/byte-workflow/scripts/cloud_shard_runner.py", "cloud_shard_runner")
     res = cs.run_self_test()
     assert res["ok"] is True
     assert res["float_seed_rejected"] is True
@@ -149,7 +149,7 @@ def test_cloud_shard_runner_idempotent_ledger_and_typed_manifest():
 
 
 def test_external_keepalive_plist_and_probe(tmp_path: Path):
-    ek = _load("skills/byte-auto/scripts/external_keepalive.py", "external_keepalive")
+    ek = _load("skills/byte-workflow/scripts/external_keepalive.py", "external_keepalive")
     raw_plist = ek.build_launchd_plist(
         label="com.byte.test",
         program_args=[sys.executable, "-c", "pass"],
@@ -166,7 +166,7 @@ def test_external_keepalive_plist_and_probe(tmp_path: Path):
         [
             sys.executable,
             "-B",
-            str(ROOT / "skills/byte-auto/scripts/external_keepalive.py"),
+            str(ROOT / "skills/byte-workflow/scripts/external_keepalive.py"),
             "--project",
             str(tmp_path),
             "--watch-pattern",
@@ -185,7 +185,7 @@ def test_external_keepalive_plist_and_probe(tmp_path: Path):
 
 
 def test_prior_art_card_and_milestone_git_guard(tmp_path: Path):
-    pa = _load("skills/byte-research/scripts/prior_art_card.py", "prior_art_card")
+    pa = _load("skills/byte-do/scripts/prior_art_card.py", "prior_art_card")
     card = {
         "date": "2026-12-26",
         "topic": "Topic 1 v20.0",
@@ -232,12 +232,12 @@ def test_frozen_harness_reference_is_synced():
         text=True,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    for skill in ("byte-build", "byte-do", "byte-plan", "byte-research", "byte-review"):
+    for skill in ("byte-do",):
         assert (ROOT / "skills" / skill / "references" / "frozen-eval-harness.md").read_bytes() == canonical
 
 
 def test_self_evolve_runtime_guards():
-    fh = _load("skills/byte-research/scripts/frozen_harness.py", "frozen_harness")
+    fh = _load("skills/byte-do/scripts/frozen_harness.py", "frozen_harness")
 
     fh.assert_ordered_key_binding(["k1", "k2", "k3"], ["k1", "k2", "k3"], context="ok")
     with pytest.raises(ValueError, match="mismatch"):

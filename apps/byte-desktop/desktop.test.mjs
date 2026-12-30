@@ -619,3 +619,31 @@ test("optional compute, health and appUpdate fields degrade gracefully and parse
   assert.equal(compRefreshJson.ok, true);
   assert.equal(compRefreshJson.compute.colab.queuedPlans.length, 1);
 });
+
+test("seminar UI formatters render date and Beijing time (Asia/Shanghai)", () => {
+  const desktopJs = readFileSync(new URL("./ui/app.js", import.meta.url), "utf8");
+  const workbenchRoomsJs = readFileSync(new URL("../byte-workbench/public/rooms.js", import.meta.url), "utf8");
+  const sampleUtcMs = Date.UTC(2026, 11, 29, 6, 20, 41); // 2026-12-29 14:20:41 UTC+8
+
+  for (const [name, src] of [
+    ["desktop ui/app.js", desktopJs],
+    ["workbench public/rooms.js", workbenchRoomsJs],
+  ]) {
+    const start = src.indexOf("const BEIJING_PARTS_FMT");
+    const end = src.indexOf("function formatFullBeijingTime") !== -1
+      ? src.indexOf("\n}\n", src.indexOf("function formatFullBeijingTime")) + 3
+      : src.indexOf(";\nconst isWaiting", start) + 1;
+    assert.ok(start !== -1 && end > start, `${name} should define BEIJING_PARTS_FMT helpers`);
+    const fn = new Function(
+      `${src.slice(start, end)}; return { formatTime, formatShortBeijingTime, formatFullBeijingTime };`,
+    );
+    const { formatTime, formatShortBeijingTime, formatFullBeijingTime } = fn();
+    assert.equal(formatTime(sampleUtcMs), "2026-12-29 14:20 北京时间", `${name} full date+minute`);
+    assert.equal(formatShortBeijingTime(sampleUtcMs), "12-29 14:20 北京时间", `${name} short date+minute`);
+    assert.equal(
+      formatFullBeijingTime(sampleUtcMs),
+      "2026-12-29 14:20:41 北京时间 (UTC+8)",
+      `${name} full tooltip`,
+    );
+  }
+});

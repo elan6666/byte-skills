@@ -10,6 +10,7 @@ import { ensureHubRoot,hubRoot } from '../core/hub.js';
 import { openStore } from '../core/database.js';
 import { BindingService } from '../core/bindings.js';
 import { serviceStatus, stopService } from './service.js';
+import { steerAfterQueue, type Steering } from '../adapters/codex/queue-steer.js';
 import { openDesktopReturnOwner } from '../adapters/codex/desktop-return.js';
 
 const exec = promisify(execFile);
@@ -134,12 +135,15 @@ export function formatRows(rows:SessionRow[]):string {
  return [head, ...lines].join('\n');
 }
 
-async function codexQueue(target:string, text:string):Promise<{messageId:string;threadId:string}> {
+async function codexQueue(target:string, text:string, queueOnly = false):Promise<{messageId:string;threadId:string}> {
  const binary = process.env.BYTE_BRIDGE_CODEX_BIN ?? 'codex';
- const env = { ...process.env, CODEX_HOME: codexHome() };
+ const home = codexHome();
+ const env = { ...process.env, CODEX_HOME: home };
+ const useResume = !queueOnly && (existsSync(join(home, 'app-server-control', 'app-server-control.sock')) || process.env.BYTE_BRIDGE_CODEX_RESUME === '1');
+ const cmdArgs = ['queue', '--thread', target, '--message', text, ...(useResume ? ['--resume'] : [])];
  let stdout = '';
  try {
-  const result = await exec(binary, ['queue', '--thread', target, '--message', text], { env, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
+  const result = await exec(binary, cmdArgs, { env, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
   stdout = result.stdout;
  } catch (error) {
   const failure = error as NodeJS.ErrnoException & { stdout?:string; stderr?:string };
@@ -190,7 +194,7 @@ export async function waitForReply(threadId:string, needle:string, timeoutMs:num
  return '';
 }
 
-export interface SayOutcome { ok:boolean; thread?:string; delivery?:string; native_receipt?:string; state?:'queued'|'started'|'completed'|'uncertain'; reply?:string; error?:string }
+export interface SayOutcome { ok:boolean; thread?:string; delivery?:string; native_receipt?:string; state?:'queued'|'started'|'received'|'completed'|'uncertain'; steering?:Steering; reply?:string; error?:string }
 
 export async function say(target:string, text:string, options:{waitMs:number;queueOnly?:boolean}):Promise<SayOutcome> {
  try {
@@ -205,21 +209,31 @@ export async function say(target:string, text:string, options:{waitMs:number;que
   await record(root,id,'codex',threadId,text,'sending');
   if (owner) {
    try {
-    nativeReceipt=await owner.start(id, wire);
+    nativeReceipt=await owner.send(id, wire);
    } catch {
     await record(root, id, 'codex', threadId, text, 'uncertain');
-    return {ok:false, thread:threadId, delivery:id, state:'uncertain', error:'桌面未确认启动。按原消息编号回读，不要再次入队或粘贴。'};
+    return {ok:false, thread:threadId, delivery:id, state:'uncertain', error:'桌面未确认引导或启动。按原消息编号回读，不要再次入队或粘贴。'};
    } finally { owner.close(); }
   } else {
    state = 'queued';
-   try { ({messageId:nativeReceipt, threadId} = await codexQueue(threadId, wire)); }
+   try { ({messageId:nativeReceipt, threadId} = await codexQueue(threadId, wire, options.queueOnly)); }
    catch(error) {
     await record(root,id,'codex',threadId,text,'uncertain');
     return {ok:false,thread:threadId,delivery:id,state:'uncertain',error:(error instanceof Error?error.message:String(error))+'；按原消息编号核对。'};
    }
   }
   await record(root, id, 'codex', threadId, text, state);
-  const result = {ok:true,thread:threadId,delivery:id,native_receipt:nativeReceipt,state};
+  const result: SayOutcome = {ok:true,thread:threadId,delivery:id,native_receipt:nativeReceipt,state};
+  if (state === 'queued' && !options.queueOnly && thread?.id === threadId) {
+   const steering = await steerAfterQueue(
+    {root,home:codexHome(),thread:threadId,cwd:thread.cwd,native:nativeReceipt,delivery:id,wire},
+    () => observation(threadId,marker).received,
+   );
+   if (steering) {
+    result.steering = steering;
+    if (steering.received) result.state = 'received';
+   }
+  }
   if (options.waitMs <= 0) return result;
   const reply = await waitForReply(threadId, marker, options.waitMs);
   if (reply) { await record(root, id, 'codex', threadId, text, 'completed', reply); return {...result,state:'completed',reply}; }
@@ -242,8 +256,9 @@ function readReceipt(id:string) {
  try{
   const row=store.db.prepare('SELECT message_id,target,harness,state,created_at FROM hub_messages WHERE message_id=?').get(id);
   if(!row)return null;
-  const observed=row.harness==='codex'?observation(String(row.target),'[Byte Bridge message '+id+']'):{received:false};
-  return {...row,journal_state:row.state,state:observed.reply?'completed':observed.received?'received':row.state,...observed};
+  const target = String(row.target).replace(/^([a-f0-9-]{36})\.$/, '$1');
+  const observed=row.harness==='codex'?observation(target,'[Byte Bridge message '+id+']'):{received:false};
+  return {...row,target,journal_state:row.state,state:observed.reply?'completed':observed.received?'received':row.state,...observed};
  }finally{store.close();}
 }
 

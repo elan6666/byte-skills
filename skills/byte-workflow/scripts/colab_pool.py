@@ -27,9 +27,9 @@ import sys
 from typing import Any, Sequence
 
 DEFAULT_GPU_FALLBACK_ORDER: tuple[str, ...] = (
+    "H100",
     "A100:hm",
     "A100",
-    "H100",
     "G4",
     "L4",
     "T4:hm",
@@ -416,6 +416,7 @@ def acquire_gpu_session_with_fallback(
     request_timeout_sec: float = 22.0,
     assign_retries: int = 0,
     stop_on_412: bool = True,
+    public_api_fallback: bool = False,
 ) -> dict[str, Any]:
     """Try `colab new` across GPU tiers with fast-fail env so 503 does not stall >120s."""
     cli = cli_bin if cli_bin is not None else find_colab_cli()
@@ -425,9 +426,9 @@ def acquire_gpu_session_with_fallback(
     fast_env = _fast_colab_env(retries=assign_retries, request_timeout=request_timeout_sec)
     base_cmd = _cfg_cmd(cli, config_path)
     attempts: list[dict[str, Any]] = []
-    for raw_spec in preference:
-        gpu, high_mem = parse_gpu_spec(raw_spec)
-        cmd = [*base_cmd, "new", "-s", session_name, "--gpu", gpu]
+
+    def _run_new(prefix_cmd: list[str], gpu: str, high_mem: bool) -> tuple[int, str, str]:
+        cmd = [*prefix_cmd, "new", "-s", session_name, "--gpu", gpu]
         if high_mem:
             cmd.append("--high-mem")
         try:
@@ -439,10 +440,16 @@ def acquire_gpu_session_with_fallback(
             out = f"TIMEOUT after {timeout_sec}s"
         clean_msg = re.sub(r"\s+", " ", out).strip()[:280]
         err_cls = "OK" if rc == 0 else _classify_assign_error(clean_msg, rc)
+        return rc, err_cls, clean_msg
+
+    for raw_spec in preference:
+        gpu, high_mem = parse_gpu_spec(raw_spec)
+        rc, err_cls, clean_msg = _run_new(base_cmd, gpu, high_mem)
         attempts.append({
             "spec": raw_spec,
             "gpu": gpu,
             "highMem": high_mem,
+            "channel": "tunnel",
             "returncode": rc,
             "errorClass": err_cls,
             "output": clean_msg,
@@ -455,6 +462,7 @@ def acquire_gpu_session_with_fallback(
                 "spec": raw_spec,
                 "gpu": gpu,
                 "highMem": high_mem,
+                "channel": "tunnel",
                 "cli": cli,
                 "attempts": attempts,
             }
@@ -469,6 +477,40 @@ def acquire_gpu_session_with_fallback(
                 "cli": cli,
                 "attempts": attempts,
             }
+        if public_api_fallback and err_cls in {"TIMEOUT", "503_UNAVAILABLE"}:
+            pub_base = [*base_cmd, "--public-api"] if config_path else [cli, "--public-api"]
+            rc_pub, err_pub, msg_pub = _run_new(pub_base, gpu, high_mem)
+            attempts.append({
+                "spec": raw_spec,
+                "gpu": gpu,
+                "highMem": high_mem,
+                "channel": "public_api",
+                "returncode": rc_pub,
+                "errorClass": err_pub,
+                "output": msg_pub,
+            })
+            if rc_pub == 0:
+                return {
+                    "ok": True,
+                    "session": session_name,
+                    "configPath": str(config_path) if config_path else None,
+                    "spec": raw_spec,
+                    "gpu": gpu,
+                    "highMem": high_mem,
+                    "channel": "public_api",
+                    "cli": cli,
+                    "attempts": attempts,
+                }
+            if rc_pub == 124:
+                subprocess.run([*pub_base, "stop", "-s", session_name], capture_output=True, text=True, timeout=20)
+            if err_pub == "412_LIMIT_REACHED" and stop_on_412:
+                return {
+                    "ok": False,
+                    "session": session_name,
+                    "reason": "CAPACITY_OR_CONCURRENCY_LIMIT_412",
+                    "cli": cli,
+                    "attempts": attempts,
+                }
     return {
         "ok": False,
         "session": session_name,
@@ -488,6 +530,7 @@ def acquire_multi_sessions(
     timeout_sec: float = 35.0,
     cli_bin: str | None = None,
     stop_on_412: bool = True,
+    public_api_fallback: bool = False,
 ) -> dict[str, Any]:
     """Acquire up to `max_cards` Colab runtimes using isolated `--config` files per extra slot.
 
@@ -521,6 +564,7 @@ def acquire_multi_sessions(
             config_path=cfg_path,
             timeout_sec=timeout_sec,
             stop_on_412=stop_on_412,
+            public_api_fallback=public_api_fallback,
         )
         if res.get("ok"):
             cards.append({
@@ -633,7 +677,7 @@ def recommend_slots_for_card(
             "fallbackToServer5090": not can_fit,
         }
 
-    tier_caps = {"T4": 2, "L4": 3, "G4": 3, "A100": 4, "H100": 4}
+    tier_caps = {"T4": 2, "L4": 3, "G4": 4, "A100": 4, "H100": 6}
     cap = tier_caps.get(gpu_type.upper(), 2)
     by_vram = usable_mb // max(256, int(est_job_vram_mb))
     slots = min(cap, by_vram)
@@ -1049,6 +1093,7 @@ def dispatch_multi_slot(
     execute: bool = False,
     poll_interval_sec: float = 15.0,
     cli_bin: str | None = None,
+    public_api_fallback: bool = False,
 ) -> dict[str, Any]:
     """End-to-end K-adaptive multi-card + single-card multi-task Colab dispatcher.
 
@@ -1114,6 +1159,7 @@ def dispatch_multi_slot(
         prefix="opc_c",
         preference=preference,
         cli_bin=cli,
+        public_api_fallback=public_api_fallback,
     )
     if not acq.get("ok"):
         return {
@@ -1264,6 +1310,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_acq.add_argument("--preference", default=",".join(DEFAULT_GPU_FALLBACK_ORDER))
     p_acq.add_argument("--timeout", type=float, default=35.0)
     p_acq.add_argument("--config", default="")
+    p_acq.add_argument("--public-api-fallback", action=argparse.BooleanOptionalAction, default=True)
 
     p_am = sub.add_parser("acquire-multi", help="Acquire 1..N Colab GPU sessions with isolated configs & graceful 412 cap")
     p_am.add_argument("--max-cards", type=int, default=5)
@@ -1272,6 +1319,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_am.add_argument("--config-dir", default="/tmp/byte-colab-multi-cfg")
     p_am.add_argument("--stagger", type=float, default=2.0)
     p_am.add_argument("--timeout", type=float, default=35.0)
+    p_am.add_argument("--public-api-fallback", action=argparse.BooleanOptionalAction, default=True)
 
     p_ssh = sub.add_parser("ssh-run", help="Run a lightweight shell command via serialized colab ssh (exec fallback)")
     p_ssh.add_argument("--session", "-s", required=True)
@@ -1294,6 +1342,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_dm.add_argument("--upload", action="append", default=[])
     p_dm.add_argument("--poll-interval", type=float, default=15.0)
     p_dm.add_argument("--execute", action="store_true")
+    p_dm.add_argument("--public-api-fallback", action=argparse.BooleanOptionalAction, default=True)
 
     p_ld = sub.add_parser("launch-detached", help="Launch an offline-safe detached job inside a Colab VM")
     p_ld.add_argument("--session", "-s", required=True)
@@ -1365,6 +1414,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             prefs,
             config_path=args.config or None,
             timeout_sec=args.timeout,
+            public_api_fallback=args.public_api_fallback,
         )
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 2
@@ -1377,6 +1427,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             config_dir=args.config_dir,
             stagger_sec=args.stagger,
             timeout_sec=args.timeout,
+            public_api_fallback=args.public_api_fallback,
         )
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 2
@@ -1408,6 +1459,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             cu_budget=args.cu_budget,
             execute=args.execute,
             poll_interval_sec=args.poll_interval,
+            public_api_fallback=args.public_api_fallback,
         )
         print(json.dumps(out, ensure_ascii=False, indent=2))
         return 0 if out.get("ok") else 2
