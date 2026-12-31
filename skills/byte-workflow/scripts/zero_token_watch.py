@@ -5,8 +5,9 @@ Pure Python stdlib (0 LLM tokens, 0 foreground UI touch). Automatically tracks:
   1) New/updated `.md` events across every active lane in `.byte-os/program.json`
   2) Active GPU / cloud lease transitions in `.byte-os/compute-lease.json`
   3) Codex Desktop queue stalls (`stalled_idle_queue`) via `codex_queue_guard.py`
-  4) Max watch window heartbeat (`--max-seconds`)
-And automatically triggers `self_evolve.py auto-tick` before waking (no cron needed).
+  4) Changes in work assignments, pauses or the decision ledger
+  5) Max watch window heartbeat (`--max-seconds`)
+Skips self-evolution on a handover or pause.
 """
 from __future__ import annotations
 
@@ -71,10 +72,24 @@ def snapshot_leases(lease_file: Path) -> dict[str, Any]:
     return {
         "gpu0": {
             "status": str(gpu0.get("status", "")),
-            "lease_id": str((gpu0.get("activeLease") or {}).get("id", "")),
+            "lease_id": str(gpu0.get("id") or (gpu0.get("activeLease") or {}).get("id", "")),
         },
         "colab": colab,
     }
+
+
+def coordination_revision(project_root: Path) -> tuple:
+    """Notify the caller of a handover without forwarding text or dispatching work."""
+    root = project_root / ".byte-os"
+    program = _load_json(root / "program.json")
+    try:
+        ledger = (root / "decisions.tsv").stat().st_mtime_ns
+    except OSError:
+        ledger = None
+    lanes = {lane["id"]: (lane.get("owner"), lane.get("task"))
+             for lane in program.get("lanes") or [] if isinstance(lane, dict) and lane.get("id")}
+    return (program.get("lead"), program.get("status"), program.get("activeTopics"),
+            program.get("pausedTopics"), (root / "coordination/paused.flag").exists(), lanes, ledger)
 
 
 def snapshot_seminars(project_root: Path) -> dict[str, dict[str, Any]]:
@@ -141,7 +156,16 @@ def trigger_self_evolve_auto_tick(project_root: Path) -> dict[str, Any] | None:
         )
         if proc.returncode in (0, 1) and proc.stdout.strip():
             data = json.loads(proc.stdout)
-            return {"due": bool(data.get("due")), "status": data.get("status"), "proposals": len(data.get("proposals") or [])}
+            sig = data.get("reframeSignal") or {}
+            util = data.get("featureUtilization") or {}
+            return {
+                "due": bool(data.get("due")),
+                "status": data.get("status"),
+                "proposals": len(data.get("proposals") or []),
+                "reframeRecommended": sig.get("recommendedTier"),
+                "unusedCapabilitiesCount": int(util.get("unusedCount") or 0),
+                "seminarTriggersCount": len(data.get("seminarTriggers") or []),
+            }
     except Exception:
         pass
     return None
@@ -154,6 +178,7 @@ def watch(project_root: Path, interval: int = 20, max_seconds: int = 2400, stall
     base_dirs = resolve_event_dirs(root_real)
     base_events = snapshot_events(base_dirs)
     base_leases = snapshot_leases(lease_file)
+    base_coordination = coordination_revision(root_real)
     base_seminars = snapshot_seminars(root_real)
     saw_busy = False
     idle_clean_streak = 0
@@ -205,6 +230,8 @@ def watch(project_root: Path, interval: int = 20, max_seconds: int = 2400, stall
             reasons.append("new_events")
         if lease_changed:
             reasons.append("lease_changed")
+        if coordination_revision(root_real) != base_coordination:
+            reasons.append("coordination_changed")
         if new_seminar_posts:
             reasons.append("seminar_posts")
         if stalled:
@@ -215,7 +242,8 @@ def watch(project_root: Path, interval: int = 20, max_seconds: int = 2400, stall
             reasons.append("heartbeat_timeout")
 
         if reasons:
-            evolve_summary = trigger_self_evolve_auto_tick(root_real)
+            evolve_summary = (None if "coordination_changed" in reasons
+                              else trigger_self_evolve_auto_tick(root_real))
             return {
                 "ok": True,
                 "project": str(root_real),

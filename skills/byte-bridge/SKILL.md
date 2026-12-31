@@ -34,12 +34,13 @@ byte-bridge ls
 
 Always invoke the bundled runtime via `python3 scripts/bridge.py <doctor|bootstrap|exec>` (never pick an unrelated global binary). Pass structured arguments on stdin with `shell=False` and run `exec describe --query request.<op> --json` when checking schemas.
 
-## 4. Moderator-Dispatched High-Frequency Seminars
+## 4. Moderator-Dispatched High-Frequency Seminars (Linked to Reframe & Ledger)
 
 ```bash
-python3 -B "$HOME/.agents/skills/byte-bridge/scripts/seminar_ctl.py" open --project . --actor lead --title "议题" --members t7 t8 t9 editor --opening "开场问题"
-python3 -B "$HOME/.agents/skills/byte-bridge/scripts/seminar_ctl.py" dispatch-round --project . --room <room-id> --targets t7 t8 t9 editor --prompt "本轮聚焦反例与口径对齐" --max-rounds 3
-python3 -B "$HOME/.agents/skills/byte-bridge/scripts/seminar_ctl.py" read --project . --room <room-id> --after-seq 0
+python3 -B "$HOME/.agents/skills/byte-bridge/scripts/seminar_ctl.py" open --project . --actor lead --title "议题" --members t7 t8 t9 editor --reframe auto --opening "开场问题"
+python3 -B "$HOME/.agents/skills/byte-bridge/scripts/seminar_ctl.py" dispatch-round --project . --room <room-id> --targets t7 t8 t9 editor --prompt "本轮聚焦反例与口径对齐" --max-rounds 3 --reframe auto
+python3 -B "$HOME/.agents/skills/byte-bridge/scripts/seminar_ctl.py" close --project . --room <room-id> --summary "共识与排程定案"
 ```
 
-- The coordinator (or a designated moderator session) drives multi-round peer critique via `dispatch-round` (`--dry-run` in tests), tracking `round`, `maxRounds`, and `pendingSpeakers` while `zero_token_watch.py` wakes immediately on new `seminar_posts`.
+- `open` & `dispatch-round` automatically attach [unanchored-reframe](references/unanchored-reframe.md) (`Full/Light`) checks and autonomous convergence prompts; `evaluate` detects `governance_stall` alongside `repeated_hold`/`decision_pivot`.
+- `close` automatically logs `[reframe:<mode>][seminar]` into `.byte-os/decisions.tsv` when present so authorized decisions finalize without pausing on the user, while `zero_token_watch.py` wakes on new `seminar_posts`.

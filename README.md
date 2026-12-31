@@ -27,37 +27,27 @@ The default target is `~/.agents/skills`. Add another target only for a client t
 <details>
 <summary>Other clients, Bridge, and project-local installs</summary>
 
+- Run `./install.sh --all --bridge` to sync `~/.agents/skills`, `~/.codex/skills`, and `~/.gemini/config/skills` (when present) and install the bundled Bridge runtime; later reinstalls automatically preserve existing Bridge installations.
 - Set a custom directory with `./install.sh --target PATH`. Back up local customizations before reinstalling because matching Byte skill directories are replaced.
 - For cross-chat delivery, run `./install.sh --bridge`. Bridge requires Node.js 24.15–24.x. See the [connection guide](skills/byte-bridge/references/setup.md) and [client support matrix](packages/byte-bridge/docs/support.en.md).
 - For a project-local Codex install, run `npx skills@1.7.4 add elan6666/byte-skills --skill '*' --agent codex --yes --copy` from that project. To use Bridge with this install, also run `python3 .agents/skills/byte-bridge/scripts/bridge.py bootstrap`.
-- To compare installed copies against the checkout, run `./install.sh --check`.
+- To compare installed copies against the checkout, run `./install.sh --all --check`.
 
 </details>
 
-## Choose a skill
+## Choose a skill (5 Super-Skills Linked Architecture)
 
-Describe the outcome, constraints and acceptance criteria. Let the agent choose its approach and tools. Keep a project-selected `byte-do` entry. Consult other skills for concrete state, handoff or protocol needs.
+Describe the outcome, constraints, and acceptance criteria. Byte follows **Zoom-Out First** (`Whole-System → Long-Horizon/Open-Closed → Upstream-First → Tactical Execution`), linking 5 Super-Skills via the open-closed [`skillHooks`](skills/byte-reframe/scripts/skill_hooks.py) SPI (with generic `team_compose` and YAML frontmatter `hooks:` auto-discovery):
 
-| Start with | When you need it |
+| Start with | When you need |
 | --- | --- |
-| [`byte-do`](skills/byte-do/SKILL.md) | Apply project conventions and let the current host handle ordinary work. |
-| [`byte-auto`](skills/byte-auto/SKILL.md) | Recover ownership and evidence after an interruption, external job, or cross-chat return. |
-| [`byte-team`](skills/byte-team/SKILL.md) | Assign a lead and worker roles, bind their chats, and queue work shared across workflows. |
-| [`byte-workflow`](skills/byte-workflow/SKILL.md) | Save repeatable steps, branches, and acceptance criteria. Check the active step before proceeding. |
-| [`byte-bridge`](skills/byte-bridge/SKILL.md) | Send scoped work to another chat or supported client and bring back results with evidence. |
-| [`byte-evolve`](skills/byte-evolve/SKILL.md) | Audit/prune prose, sink rules with controls, check upstream updates, and turn lessons into skills. |
+| [`byte-do`](skills/byte-do/SKILL.md) | Super router & mode dispatcher (`Plan` / `Brainstorm` / `Research` / `Build` / `Review` / `Status`), surfacing `resolvedSkillHooks`, pre-flight reframing, and the vendored `pstack` method pack. |
+| [`byte-reframe`](skills/byte-reframe/SKILL.md) | Standalone `/byte-reframe` & `Skip / Light / Full` pre-flight: anti-sycophancy premise audit, MECE expansion, 4-question Sharpen, cross-field transfer, and open `skillHooks` registry. |
+| [`byte-bridge`](skills/byte-bridge/SKILL.md) | Cross-chat delivery & autonomous seminar rooms (`seminar_ctl.py` attaches Reframe/overlay skills and logs closed seminar decisions to `.byte-os/decisions.tsv`). |
+| [`byte-workflow`](skills/byte-workflow/SKILL.md) | Reusable workflows, detached run recovery, zero-token watching (`zero_token_watch.py`), GPU/Colab compute pools, and the 7-col decision ledger (`decision_log.py`). |
+| [`byte-evolve`](skills/byte-evolve/SKILL.md) | Zero-cron event-driven self-evolution: multi-harness user expectation audits, governance-stall detection, unused capability / unmounted-hook checks, and rule sinking. |
 
-In a team, the lead assigns a scoped task, the worker returns the result and its evidence, and the lead verifies acceptance before dependent work proceeds. [Team and queue guide](skills/byte-plan/references/team-queue.md) · [Workflow format and commands](skills/byte-workflow/references/format.md)
-
-<details>
-<summary>More skills</summary>
-
-- Explore and decide with [discuss](skills/byte-discuss/SKILL.md), [brainstorm](skills/byte-brainstorm/SKILL.md), and [research](skills/byte-research/SKILL.md).
-- Deliver and review with [plan](skills/byte-plan/SKILL.md), [build](skills/byte-build/SKILL.md), and [review](skills/byte-review/SKILL.md).
-- Track and hand off work with [status](skills/byte-status/SKILL.md), [relay](skills/byte-relay/SKILL.md), and [design-supervise](skills/byte-design-supervise/SKILL.md).
-- Save deferred ideas with [future](skills/byte-future/SKILL.md).
-
-</details>
+In a team, the lead assigns scoped work, workers return verifiable artifacts, and technical choices inside authorized boundaries converge autonomously via prototypes or 1-round seminars. [Multi-agent thinking guide](skills/byte-bridge/references/multi-agent-thinking.md) · [Workflow format and commands](skills/byte-workflow/references/format.md)
 
 ## As models and clients improve
 

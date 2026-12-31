@@ -19,6 +19,9 @@ while [[ $# -gt 0 ]]; do
       ;;
     --all)
       TARGETS+=("${HOME}/.agents/skills" "${HOME}/.codex/skills")
+      if [[ -d "${HOME}/.gemini/config/skills" ]]; then
+        TARGETS+=("${HOME}/.gemini/config/skills")
+      fi
       ALL_TARGETS=1
       shift
       ;;
@@ -84,6 +87,14 @@ for target in "${TARGETS[@]}"; do
       echo "removed retired $retired from $target"
     fi
   done
+  TARGET_BRIDGE=$BRIDGE_RUNTIME
+  if [[ $TARGET_BRIDGE -eq 0 ]]; then
+    if [[ -d "$target/byte-bridge/runtime/node_modules" ]]; then
+      TARGET_BRIDGE=1
+    elif [[ -f "$target/.byte-install.json" ]] && grep -q '"bridge": true' "$target/.byte-install.json" 2>/dev/null; then
+      TARGET_BRIDGE=1
+    fi
+  fi
   for skill_dir in "$REPO_DIR"/skills/*/; do
     name="$(basename "$skill_dir")"
     rm -rf "$target/$name"
@@ -93,10 +104,10 @@ for target in "${TARGETS[@]}"; do
     echo "installed $name -> $target/$name"
   done
   chmod +x "$target"/byte-bridge/scripts/*.py 2>/dev/null || true
-  if [[ $BRIDGE_RUNTIME -eq 1 ]]; then
+  if [[ $TARGET_BRIDGE -eq 1 ]]; then
     python3 "$target/byte-bridge/scripts/bridge.py" bootstrap
   fi
-  python3 - "$REPO_DIR" "$target" "$BRIDGE_RUNTIME" "$ALL_TARGETS" <<'PY'
+  python3 - "$REPO_DIR" "$target" "$TARGET_BRIDGE" "$ALL_TARGETS" <<'PY'
 import json
 import os
 import subprocess

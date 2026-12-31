@@ -88,6 +88,18 @@ EXPECTATION_RULES: list[tuple[str, str, str, re.Pattern[str]]] = [
         "project",
         re.compile(r"(对齐主流|主流设置|创新实验|双留出|三留出|传统实验.*不行|评测协议)", re.I),
     ),
+    (
+        "long_horizon_generalize_first",
+        "先整体长远、先通用内核再个性适配与开放接口扩展（Zoom-Out First）",
+        "general",
+        re.compile(r"(整体|长远|通用.*个性|泛化|扩展.*其他场景|skills.*接口|持续加.*接口|没有覆盖.*不生效)", re.I),
+    ),
+    (
+        "cross_skill_linkage",
+        "Byte 各功能代码级真联动与自主拍板闭环（防设计了没用上）",
+        "general",
+        re.compile(r"(联动|设计了没用上|自动抉择|不要让我拍板|开会抉择)", re.I),
+    ),
 ]
 
 
@@ -306,9 +318,9 @@ def _evaluate_category(cat_id: str, root_real: Path, skill_roots: list[Path]) ->
         for sr in skill_roots:
             if sr.is_dir():
                 counts[str(sr)] = len([p for p in sr.glob("byte-*") if p.is_dir()])
-        if counts and all(0 < c <= 4 for c in counts.values()):
-            return "met", f"已精简为 Super-Agent 4-Skill 架构（各端 byte-* 数量：{counts}）。"
-        return "gap", f"当前已安装 byte-* skills 仍偏多（{counts}），建议合并收敛为 4 个 Super-Skills。"
+        if counts and all(0 < c <= 5 for c in counts.values()):
+            return "met", f"已精简为 Super-Agent 5-Skill 架构（各端 byte-* 数量：{counts}）。"
+        return "gap", f"当前已安装 byte-* skills 仍偏多（{counts}），建议合并收敛为 5 个 Super-Skills。"
 
     if cat_id == "autonomous_zero_token":
         auto_gate = bool((prog.get("completionCriteria") or {}).get("autonomousNoHumanGate"))
@@ -406,6 +418,55 @@ def _evaluate_category(cat_id: str, root_real: Path, skill_roots: list[Path]) ->
         if has_dispatch:
             return "partial", "seminar_ctl.py 已支持 dispatch-round，但当前项目尚无实际派发过的研讨间。"
         return "gap", "seminar_ctl.py 缺少总控高频派发与 read 机制。"
+
+    if cat_id == "long_horizon_generalize_first":
+        has_hooks = False
+        has_upstream_doc = False
+        for sr in skill_roots:
+            sh = sr / "byte-reframe" / "scripts" / "skill_hooks.py"
+            ref = sr / "byte-reframe" / "references" / "unanchored-reframe.md"
+            if sh.is_file():
+                try:
+                    txt = sh.read_text(encoding="utf-8", errors="replace")
+                    if "team_compose" in txt and "_scan_frontmatter_hooks" in txt:
+                        has_hooks = True
+                except OSError:
+                    pass
+            if ref.is_file():
+                try:
+                    rtxt = ref.read_text(encoding="utf-8", errors="replace")
+                    if "Upstream-First" in rtxt or "Zoom-Out First" in rtxt:
+                        has_upstream_doc = True
+                except OSError:
+                    pass
+        if has_hooks and has_upstream_doc:
+            return "met", "已落地开放式 Frontmatter/skillHooks 通用接口与 Zoom-Out First 原则。"
+        if has_hooks or has_upstream_doc:
+            return "partial", f"has_hooks={has_hooks}, has_upstream_doc={has_upstream_doc}，尚需补齐开放注册与文档规范。"
+        return "gap", "缺少开放可扩展的 skill_hooks.py 与先通用后个性（Upstream-First）规范。"
+
+    if cat_id == "cross_skill_linkage":
+        has_util = any(
+            (sr / "byte-evolve" / "scripts" / "self_evolve.py").is_file()
+            and "featureUtilization" in (sr / "byte-evolve" / "scripts" / "self_evolve.py").read_text(encoding="utf-8", errors="replace")
+            for sr in skill_roots
+            if sr.is_dir()
+        )
+        has_sem_rf = any(
+            (sr / "byte-bridge" / "scripts" / "seminar_ctl.py").is_file()
+            and "reframeMode" in (sr / "byte-bridge" / "scripts" / "seminar_ctl.py").read_text(encoding="utf-8", errors="replace")
+            for sr in skill_roots
+            if sr.is_dir()
+        )
+        has_auto_dec = bool(
+            (prog.get("autonomousDecisionPolicy") or {}).get("enabled")
+            or (prog.get("completionCriteria") or {}).get("autonomousNoHumanGate")
+        )
+        if has_util and has_sem_rf and has_auto_dec:
+            return "met", "5 大 Super-Skills 已代码级闭环联动且项目已开启自主抉择闭环。"
+        if has_util or has_sem_rf:
+            return "partial", f"self_evolve={has_util}, seminar_reframe={has_sem_rf}, autonomous_policy={has_auto_dec}。"
+        return "gap", "缺少自进化死链审计与研讨 Reframe 联动代码。"
 
     return "partial", "待人工核对。"
 

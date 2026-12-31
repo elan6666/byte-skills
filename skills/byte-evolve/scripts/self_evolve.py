@@ -232,6 +232,169 @@ def _evaluate_seminar_triggers(root_real: Path) -> list[dict[str, Any]]:
     return []
 
 
+def _evaluate_reframe_and_linkage(
+    root_real: Path,
+    recent_events: list[dict[str, Any]],
+    seminar_triggers: list[dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+    """Compute cross-skill Reframe trigger signal and detect unused Byte capabilities ('死链审计')."""
+    prog = _load_program(root_real)
+    gov_re = re.compile(r"(协调|规则|治理|policy|skill|reframe|governance|handoff|文档|同步)", re.I)
+    emp_re = re.compile(r"(实跑|实测|sha256|loss|mse|accuracy|pytest|benchmark|fold|gpu|metric|实验结果)", re.I)
+
+    non_editor = [ev for ev in recent_events if ev.get("lane") != "editor"]
+    stall_events = [
+        ev["path"] for ev in non_editor[:4]
+        if gov_re.search(ev.get("text") or "") and not emp_re.search(ev.get("text") or "")
+    ]
+    reasons: list[str] = []
+    if len(stall_events) >= 2:
+        reasons.append("governance_stall_without_new_empirical")
+    for trig in seminar_triggers:
+        if trig.get("recommendedReframe") == "full" or trig.get("kind") in (
+            "decision_pivot", "repeated_hold", "governance_stall", "cross_topic_exchange"
+        ):
+            reasons.append(f"seminar_trigger:{trig.get('kind')}")
+
+    sem_dir = root_real / ".byte-os" / "seminars"
+    idx_data = audit_docs.safe_read_json(sem_dir / "index.json") or {}
+    open_rooms = [r for r in (idx_data.get("rooms") or []) if isinstance(r, dict) and not r.get("closed")]
+    rooms_missing_reframe: list[str] = []
+    stale_open_seminars: list[str] = []
+    now_ts = utc_now().timestamp()
+    for r in open_rooms:
+        rid = str(r.get("roomId") or "")
+        if not rid:
+            continue
+        rec = audit_docs.safe_read_json(sem_dir / f"{rid}.json") or {}
+        if not rec.get("reframeMode"):
+            rooms_missing_reframe.append(rid[:8])
+        created = parse_iso(rec.get("createdAt") or r.get("createdAt"))
+        if created is not None and (now_ts - created.timestamp()) >= 12 * 3600.0:
+            stale_open_seminars.append(rid[:8])
+
+    configured: list[str] = []
+    unused: list[dict[str, Any]] = []
+    if isinstance(prog.get("reframePolicy"), dict) and prog["reframePolicy"].get("enabled"):
+        configured.append("reframePolicy")
+    if isinstance(prog.get("autonomousDecisionPolicy"), dict) and prog["autonomousDecisionPolicy"].get("enabled"):
+        configured.append("autonomousDecisionPolicy")
+    if sem_dir.is_dir():
+        configured.append("seminars")
+
+    ledger = root_real / ".byte-os" / "decisions.tsv"
+    open_feedback_count = 0
+    if ledger.is_file():
+        configured.append("decisions_ledger")
+        txt = ledger.read_text(encoding="utf-8", errors="replace")
+        lines = [ln for ln in txt.splitlines()[1:] if ln.strip()]
+        if "reframePolicy" in configured and lines and "[reframe:" not in "\n".join(lines[-8:]):
+            unused.append({
+                "id": "reframe_not_logged_in_decisions",
+                "detail": "项目已启用 reframePolicy，但最近决策账本无 [reframe:*] 留痕。",
+            })
+        try:
+            wf_scripts = _SCRIPT_DIR.parent.parent / "byte-workflow" / "scripts"
+            if wf_scripts.is_dir() and str(wf_scripts) not in sys.path:
+                sys.path.insert(0, str(wf_scripts))
+            import decision_log  # noqa: E402
+            rep = decision_log.verify_ledger(ledger, root_real)
+            open_feedback_count = int(rep.get("open_count") or 0)
+        except Exception:
+            pass
+    elif "autonomousDecisionPolicy" in configured:
+        unused.append({
+            "id": "autonomous_policy_missing_ledger",
+            "detail": "已配置 autonomousDecisionPolicy，但缺少 .byte-os/decisions.tsv 自主决策账本。",
+        })
+
+    if rooms_missing_reframe and "reframePolicy" in configured:
+        unused.append({
+            "id": "open_seminar_missing_reframe_mode",
+            "detail": f"活跃研讨间 {', '.join(rooms_missing_reframe)} 未标注 reframeMode，可能未按 Reframe 开场。",
+        })
+    if stale_open_seminars:
+        unused.append({
+            "id": "stale_open_seminar_unclosed",
+            "detail": f"研讨间 {', '.join(stale_open_seminars)} 超过 12h 尚未收敛闭环并入账。",
+        })
+    if open_feedback_count > 0:
+        unused.append({
+            "id": "unclosed_feedback_items",
+            "detail": f"decisions.tsv 尚有 {open_feedback_count} 条 open 反馈/意见未闭环。",
+        })
+
+    hook_missing: list[dict[str, str]] = []
+    unmounted_local_skills: list[str] = []
+    if isinstance(prog.get("skillHooks"), dict):
+        configured.append("skillHooks")
+    try:
+        rf_scripts = _SCRIPT_DIR.parent.parent / "byte-reframe" / "scripts"
+        if rf_scripts.is_dir() and str(rf_scripts) not in sys.path:
+            sys.path.insert(0, str(rf_scripts))
+        import skill_hooks  # noqa: E402
+        hv = skill_hooks.validate_hooks(root_real)
+        hook_missing = list(hv.get("missingSkills") or [])
+        unmounted_local_skills = list(hv.get("unmountedProjectSkills") or [])
+        if hook_missing:
+            unused.append({
+                "id": "broken_skill_hook",
+                "detail": f"skillHooks 存在找不到的技能路径：{', '.join(m['skill'] for m in hook_missing)}。",
+            })
+        if unmounted_local_skills:
+            unused.append({
+                "id": "unmounted_project_skills",
+                "detail": f"项目 .agents/skills/ 中存在未挂载到 skillHooks 槽位的本地技能：{', '.join(unmounted_local_skills)}。",
+            })
+    except Exception:
+        pass
+
+    if reasons:
+        recommended_tier = "full"
+    elif open_rooms or unused:
+        recommended_tier = "light"
+    else:
+        recommended_tier = "skip"
+
+    linkage_proposals: list[dict[str, Any]] = []
+    if len(stall_events) >= 2:
+        linkage_proposals.append({
+            "id": "reframe-trigger-governance-stall",
+            "kind": "reframe_trigger",
+            "severity": "P1",
+            "title": f"检测到连续 {len(stall_events)} 条治理/文档产出而无新实证，建议 Full Reframe 破局",
+            "evidenceCount": len(stall_events),
+            "evidence": stall_events[:4],
+            "suggestedAction": "运行 reframe_check.py --recommend 或开一轮 Full Reframe 研讨自主收敛到最小可证伪执行波次。",
+        })
+    for u in unused:
+        linkage_proposals.append({
+            "id": f"unused-{u['id']}",
+            "kind": "unused_capability",
+            "severity": "info",
+            "title": f"已配置 Byte 能力疑似未联动：{u['detail']}",
+            "evidenceCount": 1,
+            "evidence": configured,
+            "suggestedAction": u["detail"],
+        })
+
+    reframe_signal = {
+        "recommendedTier": recommended_tier,
+        "reasons": reasons or ([f"tier:{recommended_tier}"] if recommended_tier != "skip" else []),
+        "stallCount": len(stall_events),
+    }
+    feature_util = {
+        "configuredCapabilities": configured,
+        "unusedCount": len(unused),
+        "unused": unused,
+        "openFeedbackCount": open_feedback_count,
+        "staleOpenSeminars": stale_open_seminars,
+        "missingSkillHooks": hook_missing,
+        "unmountedProjectSkills": unmounted_local_skills,
+    }
+    return reframe_signal, feature_util, linkage_proposals
+
+
 def _check_external_oracle(root_real: Path, max_age_hours: float = 48.0) -> dict[str, Any]:
     for cand in (
         _SCRIPT_DIR.parent.parent / "byte-do" / "scripts",
@@ -362,6 +525,10 @@ def cmd_pulse(
             "suggestedAction": "用 external_oracle_gate.py 记录脱敏外部强模型或 Deep Research 建议并分发主力。",
         })
     seminar_triggers = _evaluate_seminar_triggers(root_real)
+    reframe_signal, feature_util, linkage_proposals = _evaluate_reframe_and_linkage(
+        root_real, recent_events, seminar_triggers
+    )
+    proposals.extend(linkage_proposals)
 
     actions = list(hygiene.get("recommendedActions", []))
     if invalid_locks > 0:
@@ -411,8 +578,10 @@ def cmd_pulse(
         "updatedAt": checked_at,
         "triggerReason": trigger_reason,
         "newEventsSinceLastPulse": new_events_count,
-        "proposalCount": len(proposals),
-        "seminarTriggerCount": len(seminar_triggers),
+        "proposalsCount": len(proposals),
+        "seminarTriggersCount": len(seminar_triggers),
+        "reframeSignal": reframe_signal,
+        "featureUtilization": feature_util,
         "proposals": proposals,
         "seminarTriggers": seminar_triggers,
     }
@@ -432,6 +601,8 @@ def cmd_pulse(
         "proposalsCount": len(proposals),
         "staleLaneDocsCount": len(stale_lanes),
         "seminarTriggersCount": len(seminar_triggers),
+        "reframeSignal": reframe_signal,
+        "featureUtilization": feature_util,
         "oracleFreshness": oracle_freshness,
         "attentionCount": int(att_payload.get("pendingCount", 0)),
         "fastPathBlockedCount": int(fast_res.get("blockedCount", 0)),
@@ -487,6 +658,8 @@ def cmd_pulse(
             "staleLaneDocs": stale_lanes,
         },
         "proposalsPath": str(proposals_file.relative_to(root_real)),
+        "reframeSignal": reframe_signal,
+        "featureUtilization": feature_util,
         "proposals": proposals,
         "seminarTriggers": seminar_triggers,
         "nextActions": actions,

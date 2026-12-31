@@ -16,10 +16,10 @@ import expectation_audit  # noqa: E402
 import self_evolve  # noqa: E402
 
 
-def test_four_super_skills_layout_and_compact_descriptions():
+def test_five_super_skills_layout_and_compact_descriptions():
     skills_dir = ROOT / "skills"
     names = sorted(p.name for p in skills_dir.iterdir() if p.is_dir())
-    assert names == ["byte-bridge", "byte-do", "byte-evolve", "byte-workflow"]
+    assert names == ["byte-bridge", "byte-do", "byte-evolve", "byte-reframe", "byte-workflow"]
     for name in names:
         sm = skills_dir / name / "SKILL.md"
         assert sm.is_file()

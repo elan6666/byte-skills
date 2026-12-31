@@ -26,6 +26,11 @@ function progress(root,lane) {
 function scanLane(root,lead,lane) {
   const {id,owner,title,handoff,dir}=lane;
   const base={id,owner,title,handoff,dir};
+  // Pointers aid handoff, but cannot grant a claim, spend or event authority.
+  if (lane.task && typeof lane.task === 'object' && !Array.isArray(lane.task)) {
+    const {id,topic,decision,plan,summary,state,report}=lane.task;
+    base.task={id,topic,decision,plan,summary,state,report};
+  }
   try {
     const h=readRecord(root,handoff);
     // A lead change does not rewrite the issuer of an immutable request.
@@ -134,23 +139,130 @@ export function readProgramConfig(root) {
     &&typeof objective==='string'&&objective.trim()&&objective.length<=600
     &&Array.isArray(lanes)&&lanes.length>0&&lanes.length<=64);
   validPath(policy);
-  for(const l of lanes) {
+  // An advisory participant has no handoff or event directory. It can join a
+  // seminar without becoming a worker or invalidating unrelated worker claims.
+  const advisors=lanes.filter(l=>l?.mode==='active_proposal_and_writing'
+    && ['dir','handoff','handoffFrom','requestSha256'].every(k=>!(k in l)));
+  for (const a of advisors) {
+    required(typeof a.id==='string'&&key.test(a.id)&&endpoint.test(a.owner)&&a.owner!==lead
+      &&typeof a.title==='string'&&a.title.trim()&&a.title.length<=180);
+  }
+  const workers=lanes.filter(l=>!advisors.includes(l));
+  required(workers.length>0 && new Set(lanes.map(l=>l.id)).size===lanes.length);
+  for(const l of workers) {
     validPath(l.dir);
     required(key.test(l.id)&&typeof l.id==='string'&&endpoint.test(l.owner)&&l.owner!==lead
       &&typeof l.title==='string'&&l.title.trim()&&l.title.length<=180&&typeof l.handoff==='string'
       &&/^[a-f0-9]{64}$/.test(l.requestSha256) && !l.dir.split('/').some(s=>s.startsWith('.')));
   }
-  for (const k of ['id','handoff','dir'])required(new Set(lanes.map(l=>l[k])).size===lanes.length);
+  for (const k of ['handoff','dir'])required(new Set(workers.map(l=>l[k])).size===workers.length);
   const paused=optional(()=>lstatSync(join(folder(root,'.byte-os/coordination'),'paused.flag')));
-  return {raw,revision:sha(data),status:paused?'paused':status};
+  return {raw,workers,advisors,revision:sha(data),status:paused?'paused':status};
+}
+
+const DEFAULT_SKILL_HOOKS = {
+  team_compose: ['byte-reframe:light', 'byte-bridge:team'],
+  pre_analysis: ['byte-reframe:light'],
+  seminar_open: ['byte-reframe:full'],
+  pre_handoff: ['byte-reframe:light'],
+  pre_review: [],
+  post_decision: ['decision-log', 'self-evolve'],
+};
+
+function scanFrontmatterHooks(root) {
+  const discovered = {};
+  try {
+    const localDir = join(root, '.agents', 'skills');
+    if (!existsSync(localDir)) return discovered;
+    for (const ent of readdirSync(localDir, { withFileTypes: true })) {
+      if (!ent.isDirectory() || ent.name.startsWith('.')) continue;
+      const sm = join(localDir, ent.name, 'SKILL.md');
+      if (!existsSync(sm)) continue;
+      const lines = readFileSync(sm, 'utf8').split(/\r?\n/).slice(0, 40);
+      if (!lines.length || lines[0].trim() !== '---') continue;
+      const fm = [];
+      let closed = false;
+      for (const ln of lines.slice(1)) {
+        if (ln.trim() === '---') { closed = true; break; }
+        fm.push(ln);
+      }
+      if (!closed) continue;
+      const slots = [];
+      let collecting = false;
+      for (const ln of fm) {
+        const s = ln.trim();
+        if (collecting) {
+          if (s.startsWith('- ')) {
+            const v = s.slice(2).trim().replace(/^['"]|['"]$/g, '');
+            if (v) slots.push(v);
+            continue;
+          } else if (s === '' || s.startsWith('#')) {
+            continue;
+          } else {
+            collecting = false;
+          }
+        }
+        const m = s.match(/^hooks\s*:\s*(.*)$/);
+        if (m) {
+          const rest = m[1].trim();
+          if (!rest) {
+            collecting = true;
+          } else {
+            const inner = rest.startsWith('[') && rest.endsWith(']') ? rest.slice(1, -1) : rest;
+            for (const part of inner.split(',')) {
+              const tok = part.trim().replace(/^['"]|['"]$/g, '');
+              if (tok) slots.push(tok);
+            }
+          }
+        }
+      }
+      for (const slot of slots) {
+        if (!discovered[slot]) discovered[slot] = [];
+        if (!discovered[slot].includes(ent.name)) discovered[slot].push(ent.name);
+      }
+    }
+  } catch {
+    // ignore malformed frontmatter or unreadable dir
+  }
+  return discovered;
+}
+
+function resolveSkillHooks(root, raw) {
+  const src = raw?.skillHooks && typeof raw.skillHooks === 'object' && !Array.isArray(raw.skillHooks)
+    ? raw.skillHooks
+    : {};
+  const disableDefault = Boolean(src.disableDefault);
+  const disabledSet = new Set(
+    Array.isArray(src.disabled)
+      ? src.disabled.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim())
+      : [],
+  );
+  const autoDiscovered = scanFrontmatterHooks(root);
+  const overlaySlots = Object.keys(src).filter(k => k && k !== 'disableDefault' && k !== 'disabled');
+  const allSlots = [...new Set([...Object.keys(DEFAULT_SKILL_HOOKS), ...Object.keys(autoDiscovered), ...overlaySlots])];
+  const resolved = {};
+  for (const slot of allSlots) {
+    const base = !disableDefault && Array.isArray(DEFAULT_SKILL_HOOKS[slot]) ? [...DEFAULT_SKILL_HOOKS[slot]] : [];
+    const autoItems = Array.isArray(autoDiscovered[slot]) ? autoDiscovered[slot] : [];
+    const extra = Array.isArray(src[slot])
+      ? src[slot].filter(x => typeof x === 'string' && x.trim()).map(x => x.trim())
+      : (typeof src[slot] === 'string' && src[slot].trim() ? [src[slot].trim()] : []);
+    const seen = new Set();
+    resolved[slot] = [...base, ...autoItems, ...extra].filter(x => {
+      if (disabledSet.has(x) || seen.has(x)) return false;
+      seen.add(x);
+      return true;
+    });
+  }
+  return resolved;
 }
 
 export function readProgram(root) {
   const config=readProgramConfig(root);
   if (!config) return null;
-  const {raw,revision,status}=config;
-  const {version,objective,lead,policy,lanes}=raw;
-  const rows=lanes.map(l=>scanLane(root,lead,l));
+  const {raw,workers,advisors,revision,status}=config;
+  const {version,objective,lead,policy}=raw;
+  const rows=workers.map(l=>scanLane(root,lead,l));
   const pausedLanes=Array.isArray(raw.pausedLanes)
     ? raw.pausedLanes.filter(l=>l&&typeof l==='object'&&typeof l.id==='string'&&endpoint.test(l.owner||''))
         .map(l=>scanPausedLane(root,l))
@@ -166,7 +278,12 @@ export function readProgram(root) {
     sessionProfiles:profiles(raw,new Set([lead,...rows.map(l=>l.owner),...pausedLanes.map(l=>l.owner)])),
   };
   return {version,revision,status,objective,lead,policy,
-    ...meta,lanes:rows,pausedLanes,unhandled,invalid};
+    ...meta,lanes:rows,pausedLanes,unhandled,invalid,
+    resolvedSkillHooks: resolveSkillHooks(root, raw),
+    ...(raw.reframePolicy && typeof raw.reframePolicy === 'object' ? {reframePolicy: raw.reframePolicy} : {}),
+    ...(raw.autonomousDecisionPolicy && typeof raw.autonomousDecisionPolicy === 'object' ? {autonomousDecisionPolicy: raw.autonomousDecisionPolicy} : {}),
+    ...(typeof raw.taskPolicy==='string' && raw.taskPolicy.trim()?{taskPolicy:raw.taskPolicy.trim()}:{}),
+    ...(advisors.length ? {advisoryLanes:advisors.map(({id,owner,title,mode})=>({id,owner,title,mode}))} : {})};
 }
 
 // One-shot, level-triggered observation. Subscribe, then rescan before sleeping.
@@ -283,20 +400,22 @@ export function programHints(root,session) {
   if(!p)return;
   const own=p.lanes.filter(l=>l.owner===session||p.lead===session);
   const profile=p.sessionProfiles.find(x=>x.owner===session);
-  if(!own.length && !profile)return;
-  if(!own.length)return {status:p.status,policy:p.policy,profile,lanes:[]};
-  return {status:p.status,policy:p.policy,objective:p.objective,lead:p.lead,
+  const context = p.taskPolicy ? {taskPolicy:p.taskPolicy} : {};
+  if(!own.length && !profile && !p.advisoryLanes?.some(a=>a.owner===session))return;
+  if(!own.length)return {status:p.status,policy:p.policy,...context,profile,lanes:[]};
+  return {status:p.status,policy:p.policy,...context,objective:p.objective,lead:p.lead,
     profile,
     quotaBalancing:p.quotaBalancing,
-    lanes:own.map(({id,claim,dir,current,handoff,events})=>({id,claim,dir,handoff,current,
+    lanes:own.map(({id,claim,dir,current,handoff,events,task})=>({id,claim,dir,handoff,current,task,
       pending:events.filter(e=>e.state!=='handled').map(e=>({path:e.path,state:e.state}))}))};
 }
 function maybeRunSelfEvolveAutoTick(root) {
   try {
     const stateFile = join(root, '.byte-os', 'evolve-state.json');
+    let prev = null;
     let lastMs = 0;
     if (existsSync(stateFile)) {
-      const prev = JSON.parse(readFileSync(stateFile, 'utf8'));
+      prev = JSON.parse(readFileSync(stateFile, 'utf8'));
       const t = Date.parse(prev?.lastPulseAt || '');
       if (Number.isFinite(t)) lastMs = t;
     }
@@ -311,14 +430,30 @@ function maybeRunSelfEvolveAutoTick(root) {
         stdio: ['ignore', 'pipe', 'ignore'],
       });
       const parsed = JSON.parse(out);
+      const cached = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : prev;
+      const sig = parsed?.reframeSignal || cached?.reframeSignal || null;
+      const util = parsed?.featureUtilization || cached?.featureUtilization || null;
       return {
         due: Boolean(parsed?.due),
         status: parsed?.status || 'ok',
-        proposalsCount: parsed?.encodingHealth?.proposalsCount ?? 0,
+        proposalsCount: parsed?.encodingHealth?.proposalsCount ?? cached?.proposalsCount ?? 0,
         gapCount: parsed?.expectationAudit?.gapCount ?? 0,
+        reframeRecommended: sig?.recommendedTier || null,
+        unusedCapabilitiesCount: util?.unusedCount ?? 0,
+        seminarTriggersCount: cached?.seminarTriggersCount ?? 0,
       };
     }
-    return { due: false, status: 'cached_fresh', ageHours: Number(ageHours.toFixed(2)) };
+    const sig = prev?.reframeSignal || null;
+    const util = prev?.featureUtilization || null;
+    return {
+      due: false,
+      status: 'cached_fresh',
+      ageHours: Number(ageHours.toFixed(2)),
+      proposalsCount: prev?.proposalsCount ?? 0,
+      reframeRecommended: sig?.recommendedTier || null,
+      unusedCapabilitiesCount: util?.unusedCount ?? 0,
+      seminarTriggersCount: prev?.seminarTriggersCount ?? 0,
+    };
   } catch {
     return null;
   }

@@ -29,7 +29,9 @@ python3 -B "$HOME/.agents/skills/byte-evolve/scripts/self_evolve.py" pulse --pro
 - Sink mechanically checkable invariants into `.byte-os/rules.json` with anti-vacuous positive/negative controls and verify via:
   `python3 "$HOME/.agents/skills/byte-evolve/scripts/audit_docs.py" hygiene --project . --check-update --verify-controls`
 - Run instruction/skill ablations using strict blinding (no `eval/test/judge/score/candidate` leaks, A/B order swap, verbosity check, negative-control task; see [prose-ablation-and-invariants](references/prose-ablation-and-invariants.md)).
-- Persist confirmed cross-project user preferences in `.byte-os/USER.md`, single-role pitfalls in `.byte-os/agents/<role>/MEMORY.md`, and broadly reusable techniques back into the canonical [byte-skills](file:///Users/elan/code/byte-skills) repo.
+- **Generalize-Before-Specialize (Open-Closed Core–Overlay)**: Always land reusable workflow improvements in the domain-agnostic [byte-skills](file:///Users/elan/code/byte-skills) core first. Mount project-specific skills via YAML frontmatter `hooks:` (self-registering) or `.byte-os/program.json#skillHooks` across core slots (`team_compose`, `pre_analysis`, `seminar_open`, `pre_handoff`, `pre_review`, `post_decision`) or any custom slot (no closed-world slot cap).
+- Exposes `reframeSignal` (auto-detecting `governance_stall` / holds) and `featureUtilization` (flagging unused policies, broken/unmounted `skillHooks`, unclosed feedback, or stale open seminars) so `byte-do` and `byte-bridge` close loops without silent drops.
+- Persist confirmed cross-project user preferences in `.byte-os/USER.md`, single-role pitfalls in `.byte-os/agents/<role>/MEMORY.md`, and broadly reusable techniques back into [byte-skills](file:///Users/elan/code/byte-skills).
 
 ## 3. Governance Toolkit Index
 

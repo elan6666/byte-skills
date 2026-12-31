@@ -17,14 +17,17 @@ node "$HOME/.agents/skills/byte-do/scripts/program.mjs" status
 ```
 
 - Maintain cross-chat tasks in `.byte-os/todos.json` via `node "$HOME/.agents/skills/byte-do/scripts/todo.mjs"`, mirrored to native checklists (`update_steps` / `update_plan`).
-- `program.mjs status` automatically runs lightweight zero-cron `self_evolve.py auto-tick` when due or when new lane events arrive.
+- `program.mjs status` automatically surfaces `reframePolicy`, `autonomousDecisionPolicy`, and lightweight zero-cron `self_evolve.py auto-tick` signals (`reframeRecommended`, `unusedCapabilitiesCount`).
 
 ## 2. Mode Routing (Progressive Disclosure)
+
+**Default Pre-Flight & Autonomous Decision Rule**: Before analysis, planning, brainstorming, research, or major handoffs, select `Skip | Light | Full` via [unanchored-reframe](references/unanchored-reframe.md) or `python3 -B "$HOME/.agents/skills/byte-reframe/scripts/reframe_check.py" --recommend --project . --task "<summary>" --json`. For workflow, architecture, or coordination upgrades, follow **Zoom-Out First** (`Whole-System → Long-Horizon/Open-Closed → Upstream-First → Tactical Execution`). Within authorized boundaries, settle technical choices via cheap prototypes or 1-round seminars (`decisions.tsv`) instead of pausing to ask the user.
 
 Load only the specific reference/script needed for the current task:
 
 | Mode | When to use | Reference & Tools |
 | --- | --- | --- |
+| **Reframe & Sharpen** | Auto pre-flight across general domains (`Skip/Light/Full`) or `/byte-reframe` | [unanchored-reframe](references/unanchored-reframe.md) · [Byte Reframe](../byte-reframe/SKILL.md) · `../byte-reframe/scripts/reframe_check.py` |
 | **Plan** | Designing roadmaps, handoffs, workboards, or evaluation plans | [modes/plan.md](references/modes/plan.md) · [workboard](references/workboard.md) · `scripts/{agents,collaboration,team-queue,workboard}.mjs` |
 | **Brainstorm & Future** | Expanding options, challenging assumptions, or deferring backlog ideas | [modes/brainstorm.md](references/modes/brainstorm.md) · [modes/future.md](references/modes/future.md) · [multi-agent-thinking](references/multi-agent-thinking.md) |
 | **Research** | Investigating decisions under evaluation contracts & prior-art gates | [modes/research.md](references/modes/research.md) · [frozen-eval-harness](references/frozen-eval-harness.md) · `scripts/{frozen_harness,prior_art_card,external_oracle_gate}.py` |
@@ -40,5 +43,6 @@ Load only the specific reference/script needed for the current task:
 
 - Within the current session, delegate freely via [multi-agent-thinking](references/multi-agent-thinking.md) (no hard depth/count caps).
 - Across independent desktop/CLI agent sessions, route through [Byte Bridge](../byte-bridge/SKILL.md).
-- For detached long runs, compute pools, and zero-token event watching, hand off to [Byte Workflow](../byte-workflow/SKILL.md).
-- For durable guidance/rule self-evolution and multi-harness expectation audits, use [Byte Evolve](../byte-evolve/SKILL.md).
+- For detached long runs, compute pools, decision logging (`decision_log.py`), and zero-token event watching, hand off to [Byte Workflow](../byte-workflow/SKILL.md).
+- For durable guidance/rule self-evolution, governance-stall detection, and capability-linkage audits, use [Byte Evolve](../byte-evolve/SKILL.md).
+- For standalone deep problem reframing, anti-sycophancy premise checks, MECE expansion, and cross-field transfer, invoke [Byte Reframe](../byte-reframe/SKILL.md).

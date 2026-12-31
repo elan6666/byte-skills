@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle canonical shared references into the 4 Super-Skill directories."""
+"""Bundle canonical shared references into the 5 Super-Skill directories."""
 
 import argparse
 import shutil
@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CANONICAL = ROOT / "shared" / "evidence-contract.md"
 THINKING_CANONICAL = ROOT / "shared" / "multi-agent-thinking.md"
 HARNESS_CANONICAL = ROOT / "shared" / "frozen-eval-harness.md"
+REFRAME_CANONICAL = ROOT / "shared" / "unanchored-reframe.md"
 CONSUMERS = (
     "byte-do",
     "byte-bridge",
@@ -22,6 +23,11 @@ THINKING_CONSUMERS = (
 )
 HARNESS_CONSUMERS = (
     "byte-do",
+)
+REFRAME_CONSUMERS = (
+    "byte-reframe",
+    "byte-do",
+    "byte-bridge",
 )
 LONG_CONSUMERS = (
     "byte-do",
@@ -39,6 +45,8 @@ def copies():
         yield THINKING_CANONICAL, ROOT / "skills" / skill / "references" / THINKING_CANONICAL.name
     for skill in HARNESS_CONSUMERS:
         yield HARNESS_CANONICAL, ROOT / "skills" / skill / "references" / HARNESS_CANONICAL.name
+    for skill in REFRAME_CONSUMERS:
+        yield REFRAME_CANONICAL, ROOT / "skills" / skill / "references" / REFRAME_CANONICAL.name
     source = ROOT / "skills" / "byte-workflow"
     for skill in LONG_CONSUMERS:
         if skill != "byte-workflow":

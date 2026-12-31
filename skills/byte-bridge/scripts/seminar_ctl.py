@@ -222,6 +222,97 @@ def _mirror_close_room(db_path: Path, room_id: str, summary: str, closed_ms: int
         conn.close()
 
 
+def _resolve_reframe_mode(root: Path, requested: str | None, *, default_tier: str = "full") -> str:
+    req = (requested or "auto").strip().lower()
+    if req in ("full", "light", "skip"):
+        return req
+    try:
+        prog = _load_program(root)
+        rp = prog.get("reframePolicy")
+        if isinstance(rp, dict) and rp.get("enabled") is False:
+            return "skip"
+    except Exception:
+        pass
+    return default_tier
+
+
+def _resolve_attached_skills(root: Path, slot: str = "seminar_open") -> list[str]:
+    import sys
+
+    rf_scripts = Path(__file__).resolve().parents[2] / "byte-reframe" / "scripts"
+    try:
+        if rf_scripts.is_dir() and str(rf_scripts) not in sys.path:
+            sys.path.insert(0, str(rf_scripts))
+        import skill_hooks  # noqa: E402
+
+        res = skill_hooks.resolve_hooks(root)
+        return [s for s in (res.get("overlays") or {}).get(slot, []) if s]
+    except Exception:
+        return []
+
+
+def _attach_reframe_prompt(
+    text: str,
+    mode: str,
+    *,
+    is_round: bool = False,
+    attached_skills: list[str] | None = None,
+) -> str:
+    clean = text.strip()
+    skills_tag = f" | 挂载领域技能: {', '.join(attached_skills)}" if attached_skills else ""
+    if mode not in ("full", "light"):
+        if not skills_tag:
+            return clean[:3000]
+        suffix = f"\n\n[挂载领域技能: {', '.join(attached_skills or [])}]"
+        return (clean + suffix) if len(clean) + len(suffix) <= 3000 else clean[:3000]
+    if re.search(r"(reframe|反迎合|mece|自主抉择|证伪|external judge)", clean, re.I):
+        if attached_skills and "挂载领域技能" not in clean:
+            suffix = f"\n\n[挂载领域技能: {', '.join(attached_skills)}]"
+            if len(clean) + len(suffix) <= 3000:
+                return clean + suffix
+        return clean[:3000]
+    suffix = (
+        f"\n\n[Reframe:full | 自主抉择{skills_tag}] 请按反迎合前提审计→MECE 维度→最原始材料与外部裁判标准互评，并在既有授权边界内直接拍板收口，无需退回请示用户。"
+        if mode == "full" and not is_round
+        else f"\n\n[Reframe:{mode} | 收口自检{skills_tag}] 请直指关键假设与可证伪外部裁判，优先自主拍板收敛。"
+    )
+    if len(clean) + len(suffix) <= 3000:
+        return clean + suffix
+    return clean[:3000]
+
+
+def _record_seminar_decision(root: Path, record: dict[str, Any], clean_summary: str) -> bool:
+    ledger = root / ".byte-os" / "decisions.tsv"
+    if not ledger.is_file():
+        return False
+    mode = str(record.get("reframeMode") or "full")
+    room_id = str(record.get("roomId") or "seminar")
+    title = str(record.get("title") or room_id)
+    evidence = f".byte-os/seminars/{room_id}.json"
+    import sys
+
+    wf_scripts = Path(__file__).resolve().parents[2] / "byte-workflow" / "scripts"
+    try:
+        if wf_scripts.is_dir() and str(wf_scripts) not in sys.path:
+            sys.path.insert(0, str(wf_scripts))
+        import decision_log  # noqa: E402
+
+        decision_log.append_row(
+            ledger,
+            phase="seminar",
+            source=f"seminar:{room_id[:8]}",
+            decision=f"研讨收口（{title}）：{clean_summary}",
+            why="授权边界内研讨自主抉择闭环入账",
+            evidence=evidence,
+            result="adopted",
+            reframe=mode if mode in ("light", "full") else "none",
+            decided_by="seminar",
+        )
+        return True
+    except Exception:
+        return False
+
+
 def open_seminar(
     root: Path,
     *,
@@ -233,6 +324,7 @@ def open_seminar(
     dedupe_key: str = "",
     source_events: list[str] | None = None,
     mention: str | None = None,
+    reframe: str = "auto",
     extra_dbs: list[Path] | None = None,
 ) -> dict[str, Any]:
     """Open a new autonomous seminar room and post its opening brief."""
@@ -263,8 +355,15 @@ def open_seminar(
 
     room_id = str(uuid.uuid4())
     created_ms = _now_ms()
+    reframe_mode = _resolve_reframe_mode(root, reframe, default_tier="full")
+    attached_skills = _resolve_attached_skills(root, "seminar_open")
     clean_title = title.strip()[:96]
-    clean_opening = opening.strip()[:3000]
+    clean_opening = _attach_reframe_prompt(
+        opening,
+        reframe_mode,
+        is_round=False,
+        attached_skills=attached_skills,
+    )
     if not clean_title or not clean_opening:
         raise ValueError("Title and opening message must be non-empty")
 
@@ -281,6 +380,8 @@ def open_seminar(
         "roomId": room_id,
         "title": clean_title,
         "trigger": trigger.strip() or "autonomous",
+        "reframeMode": reframe_mode,
+        "attachedSkills": attached_skills,
         "dedupeKey": dedupe_key.strip() or None,
         "sourceEvents": source_events or [],
         "createdAt": _now_iso(),
@@ -425,6 +526,7 @@ def close_seminar(
     *,
     room_id: str,
     summary: str,
+    record_decision: bool = True,
     extra_dbs: list[Path] | None = None,
 ) -> dict[str, Any]:
     """Close an existing seminar (both local archive and Byte Desktop rooms.sqlite)."""
@@ -439,12 +541,15 @@ def close_seminar(
             synced_dbs.append(str(db))
 
     rec_path = _seminar_dir(root) / f"{room_id}.json"
+    recorded_decision = False
     if rec_path.is_file():
         record = json.loads(rec_path.read_text(encoding="utf-8"))
         record["closed"] = True
         record["closedAt"] = _now_iso()
         record["summary"] = clean_summary
         _atomic_write_json(rec_path, record)
+        if record_decision:
+            recorded_decision = _record_seminar_decision(root, record, clean_summary)
 
     index = _load_index(root)
     for item in index["rooms"]:
@@ -452,7 +557,13 @@ def close_seminar(
             item["closed"] = True
     _save_index(root, index)
 
-    return {"ok": True, "roomId": room_id, "closed": True, "syncedDbs": synced_dbs}
+    return {
+        "ok": True,
+        "roomId": room_id,
+        "closed": True,
+        "recordedDecision": recorded_decision,
+        "syncedDbs": synced_dbs,
+    }
 
 
 def _recent_lane_events(
@@ -644,6 +755,36 @@ def evaluate_triggers(root: Path, max_age_hours: float = 12.0, since_ts: float =
                 "sourceEvents": [ev["path"] for ev in events if ev.get("lane") in active_lanes][:4],
                 "suggestedOpening": "各轨道围绕近期事件中的交叉发现、口径对比与反例边界展开高频互评。",
             })
+    # 5. Governance / doc churn without new empirical or build evidence (>= 2 recent worker events)
+    non_editor_events = [ev for ev in events if ev.get("lane") != "editor"]
+    gov_re = re.compile(r"(协调|规则|治理|policy|skill|reframe|governance|handoff|文档|同步)", re.I)
+    emp_re = re.compile(r"(实跑|实测|sha256|loss|mse|accuracy|pytest|benchmark|fold|gpu|metric|实验结果)", re.I)
+    stall_hits = [
+        ev for ev in non_editor_events[:4]
+        if gov_re.search(ev.get("head") or "") and not emp_re.search(ev.get("head") or "")
+    ]
+    if len(stall_hits) >= 2:
+        key = f"stall:{':'.join(sorted(ev['id'] for ev in stall_hits[:2]))}"
+        if key not in handled_keys:
+            triggers.append({
+                "kind": "governance_stall",
+                "trigger": "governance_stall",
+                "dedupeKey": key,
+                "title": "连续治理停滞纠偏研讨（缺新实证/构建产出）",
+                "sourceEvent": stall_hits[0]["path"],
+                "initiator": "lead",
+                "recommendedMembers": _pick_members(["lead", *[ev["lane"] for ev in stall_hits[:2]]]),
+                "reason": f"近期连续 {len(stall_hits)} 条非审稿事件偏治理/文档而无新增实证产出，自动触发 Full Reframe 与自主抉择破局。",
+            })
+
+    for trig in triggers:
+        tkind = trig.get("kind") or ""
+        trig.setdefault(
+            "recommendedReframe",
+            "full" if tkind in ("decision_pivot", "repeated_hold", "governance_stall", "cross_topic_exchange") else "light",
+        )
+        trig.setdefault("autonomousDecision", True)
+
     return {
         "ok": True,
         "triggerCount": len(triggers),
@@ -707,6 +848,7 @@ def dispatch_round(
     prompt: str,
     actor: str = "lead",
     max_rounds: int | None = None,
+    reframe: str = "auto",
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Moderator posts guidance into a room and dispatches each target via Bridge."""
@@ -744,11 +886,23 @@ def dispatch_round(
     else:
         resolved_targets = [resolve_actor(roster, t) for t in targets]
 
-    guide_text = f"[Round {next_round}/{cap}] {prompt.strip()}"
+    default_tier = "full" if next_round >= 2 else "light"
+    reframe_mode = _resolve_reframe_mode(root, reframe, default_tier=default_tier)
+    attached_skills = _resolve_attached_skills(root, "seminar_open")
+    clean_prompt = _attach_reframe_prompt(
+        prompt,
+        reframe_mode,
+        is_round=True,
+        attached_skills=attached_skills,
+    )
+    guide_text = f"[Round {next_round}/{cap}] {clean_prompt}"
     post_res = reply_seminar(root, room_id=room_id, actor=actor, text=guide_text)
     record = json.loads(rec_path.read_text(encoding="utf-8"))
     record["round"] = next_round
     record["maxRounds"] = cap
+    record["reframeMode"] = reframe_mode
+    if attached_skills:
+        record["attachedSkills"] = attached_skills
 
     script_self = Path(__file__).resolve()
     bridge_py = script_self.parent / "bridge.py"
@@ -851,6 +1005,7 @@ def main() -> int:
     p_op.add_argument("--dedupe-key", default="")
     p_op.add_argument("--source-event", action="append", default=[])
     p_op.add_argument("--mention", default=None)
+    p_op.add_argument("--reframe", choices=("auto", "full", "light", "skip"), default="auto")
     p_op.add_argument("--opening", required=True)
 
     p_rp = sub.add_parser("reply", help="Post an authentic reply into an open seminar")
@@ -865,6 +1020,7 @@ def main() -> int:
     p_cl.add_argument("--project", default=".")
     p_cl.add_argument("--room", required=True)
     p_cl.add_argument("--summary", required=True)
+    p_cl.add_argument("--no-record-decision", action="store_true")
 
     p_rd = sub.add_parser("read", help="Read posts in a seminar room")
     p_rd.add_argument("--project", default=".")
@@ -878,6 +1034,7 @@ def main() -> int:
     p_dp.add_argument("--targets", nargs="+", required=True)
     p_dp.add_argument("--prompt", required=True)
     p_dp.add_argument("--max-rounds", type=int, default=None)
+    p_dp.add_argument("--reframe", choices=("auto", "full", "light", "skip"), default="auto")
     p_dp.add_argument("--dry-run", action="store_true")
 
     args = ap.parse_args()
@@ -898,6 +1055,7 @@ def main() -> int:
             dedupe_key=args.dedupe_key,
             source_events=args.source_event,
             mention=args.mention,
+            reframe=args.reframe,
         )
     elif args.cmd == "reply":
         out = reply_seminar(
@@ -909,7 +1067,12 @@ def main() -> int:
             reply_to=args.reply_to,
         )
     elif args.cmd == "close":
-        out = close_seminar(root, room_id=args.room, summary=args.summary)
+        out = close_seminar(
+            root,
+            room_id=args.room,
+            summary=args.summary,
+            record_decision=not args.no_record_decision,
+        )
     elif args.cmd == "read":
         out = read_seminar(root, room_id=args.room, after_seq=args.after_seq)
     elif args.cmd == "dispatch-round":
@@ -920,6 +1083,7 @@ def main() -> int:
             prompt=args.prompt,
             actor=args.actor,
             max_rounds=args.max_rounds,
+            reframe=args.reframe,
             dry_run=args.dry_run,
         )
     else:

@@ -53,6 +53,17 @@ def ensure_header(path: Path) -> None:
         fh.write("\t".join(COLUMNS) + "\n")
 
 
+def _format_decision_text(decision: str, reframe: str = "none", decided_by: str = "") -> str:
+    tags: list[str] = []
+    rf = (reframe or "none").strip().lower()
+    if rf in ("light", "full") and f"[reframe:{rf}]" not in decision:
+        tags.append(f"[reframe:{rf}]")
+    db = (decided_by or "").strip().lower()
+    if db and f"[{db}]" not in decision:
+        tags.append(f"[{db}]")
+    return f"{''.join(tags)} {decision}".strip() if tags else decision
+
+
 def append_row(
     path: Path,
     phase: str,
@@ -62,13 +73,16 @@ def append_row(
     evidence: str,
     result: str,
     ts: str | None = None,
+    reframe: str = "none",
+    decided_by: str = "",
 ) -> dict[str, str]:
     ensure_header(path)
+    formatted_decision = _format_decision_text(decision, reframe=reframe, decided_by=decided_by)
     row = {
         "ts": sanitize_cell(ts or now_iso()),
         "phase": sanitize_cell(phase),
         "source": sanitize_cell(source),
-        "decision": sanitize_cell(decision),
+        "decision": sanitize_cell(formatted_decision),
         "why": sanitize_cell(why),
         "evidence": sanitize_cell(evidence),
         "result": sanitize_cell(result),
@@ -208,6 +222,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_append.add_argument("--why", required=True)
     p_append.add_argument("--evidence", required=True)
     p_append.add_argument("--result", required=True)
+    p_append.add_argument("--reframe", choices=("none", "light", "full"), default="none")
+    p_append.add_argument("--decided-by", choices=("", "autonomous", "seminar", "user"), default="")
 
     p_fb = sub.add_parser(
         "register-feedback",
@@ -275,6 +291,8 @@ def main(argv: Iterable[str] | None = None) -> int:
             why=args.why,
             evidence=args.evidence,
             result=args.result,
+            reframe=args.reframe,
+            decided_by=args.decided_by,
         )
         print(json.dumps(row, ensure_ascii=False))
         return 0
