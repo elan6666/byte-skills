@@ -4,10 +4,9 @@ Skip registration for read-only requests.
 
 # Byte Research
 
-Start with the decision or prediction at stake. Choose the methods, order
-and depth of investigation. Reuse evidence and follow leads across fields.
-When a proxy improves, check whether the intended outcome improves too.
-Reconsider a hypothesis when a simpler explanation fits.
+Before running automatic investigation or fixing an evaluation setup, apply [unanchored-reframe.md](../unanchored-reframe.md): audit the premise against the rawest primary materials (`Sharpen`), break anchoring on the initial categories (`A`, `B`), expand missing MECE confounders/dimensions, and map verified cross-field terminology (`Reframe`).
+
+Start with the decision or prediction at stake. Choose the methods, order and depth of investigation. Reuse evidence and follow leads across fields. When a proxy improves, check whether the intended outcome improves too. Reconsider a hypothesis when a simpler explanation fits.
 
 For exploration, look for an observation that separates the live explanations.
 Change course, combine ideas or stop an unpromising line as evidence warrants.

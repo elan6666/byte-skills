@@ -306,9 +306,9 @@ def _evaluate_category(cat_id: str, root_real: Path, skill_roots: list[Path]) ->
         for sr in skill_roots:
             if sr.is_dir():
                 counts[str(sr)] = len([p for p in sr.glob("byte-*") if p.is_dir()])
-        if counts and all(0 < c <= 4 for c in counts.values()):
-            return "met", f"已精简为 Super-Agent 4-Skill 架构（各端 byte-* 数量：{counts}）。"
-        return "gap", f"当前已安装 byte-* skills 仍偏多（{counts}），建议合并收敛为 4 个 Super-Skills。"
+        if counts and all(0 < c <= 5 for c in counts.values()):
+            return "met", f"已精简为 Super-Agent 4+1 Skill 架构（各端 byte-* 数量：{counts}）。"
+        return "gap", f"当前已安装 byte-* skills 仍偏多（{counts}），建议合并收敛为 4 个主技能 + byte-reframe。"
 
     if cat_id == "autonomous_zero_token":
         auto_gate = bool((prog.get("completionCriteria") or {}).get("autonomousNoHumanGate"))

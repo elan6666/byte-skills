@@ -4,6 +4,8 @@ Skip registration for read-only requests.
 
 # Byte Plan
 
+Before freezing a multi-step roadmap or experimental design, run a Light/Full pass of [unanchored-reframe.md](../unanchored-reframe.md) to merge or drop overlapping constraints (`A`, `B`), surface missing MECE risk dimensions, and name an independent external judge.
+
 Use the user's requested format and project conventions. For a chat-only
 plan, answer directly. Save a plan when requested, when needed for a handoff,
 or when the project tracks actionable work. Reuse the existing document or

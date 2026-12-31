@@ -3,10 +3,9 @@ Keep a discussion-only or read-only request within its requested scope.
 
 # Byte Brainstorm
 
-Keep the user's objective and hard constraints in view. Treat examples as
-leads. Challenge assumptions and look across fields for different mechanisms
-or a simpler explanation. A new idea may change the approach. Make any change
-to the objective explicit and leave that choice with the user.
+First apply [unanchored-reframe.md](../unanchored-reframe.md) (Full mode): treat the user's initial categories (`A`, `B`) as clues rather than fixed boundaries, test hidden assumptions without sycophancy, expand missing orthogonal dimensions into a MECE framework, and deepen the prompt (`Sharpen` 4 questions) before listing solutions.
+
+Keep the user's objective and hard constraints in view. Treat examples as leads. Challenge assumptions and look across fields for different mechanisms or a simpler explanation. A new idea may change the approach. Make any change to the objective explicit and leave that choice with the user.
 
 Compare credible alternatives on the same criteria. Explain what could transfer,
 what could fail and what evidence would change the ranking. Use [primary
