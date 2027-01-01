@@ -97,6 +97,12 @@ for target in "${TARGETS[@]}"; do
   fi
   for skill_dir in "$REPO_DIR"/skills/*/; do
     name="$(basename "$skill_dir")"
+    # A live link to this checkout already contains the current release.
+    # Preserve that choice on reinstall. Never remove the source itself.
+    if [[ "$target/$name" -ef "$skill_dir" ]]; then
+      echo "using source for $name -> $target"
+      continue
+    fi
     rm -rf "$target/$name"
     mkdir -p "$target/$name"
     tar -C "$skill_dir" --exclude='__pycache__' --exclude='*.pyc' --exclude='node_modules' -cf - . |
