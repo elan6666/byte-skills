@@ -159,7 +159,8 @@ class WorkflowEngineTests(unittest.TestCase):
                 self.assertEqual(self.outcome()["status"], "active")
             else:
                 self.assertEqual(result[0], 0, result)
-                self.advance({"compared": True})
+                closed = self.advance({"compared": True})
+                self.assertEqual(closed["learning"]["action"], "reflect-if-useful")
                 self.assertEqual(self.outcome()["status"], "complete")
         result = self.call("route", "--caller-session", "codex:supervisor", "--main-status", "idle")
         self.assertEqual(result[1]["action"], "stop_monitor")

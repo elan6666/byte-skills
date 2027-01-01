@@ -499,6 +499,10 @@ def scan_project(
     cc_sess, cc_msgs = _scan_claude(root_real, cutoff_ts, cc_dir)
     all_msgs = sorted(c_msgs + a_msgs + cc_msgs, key=lambda x: x["at"], reverse=True)
 
+    # Lead only. Count distinct reminders, never promote transcript text to instructions.
+    reminders = {m["text"] for m in all_msgs if re.search(
+        r"上次.{0,16}又|怎么又|已经说过|又犯|还是没|每次.{0,8}提醒|same (?:mistake|problem) again|already (?:asked|told)",
+        m["text"], re.I)}
     categories: list[dict[str, Any]] = []
     gaps: list[dict[str, Any]] = []
     for cat_id, title, scope, rx in EXPECTATION_RULES:
@@ -531,6 +535,7 @@ def scan_project(
             "claude": {"sessions": cc_sess, "userRequests": len(cc_msgs)},
         },
         "totalUserRequests": len(all_msgs),
+        "possibleRepeatFeedback": len(reminders),
         "gapCount": len(gaps),
         "categories": categories,
         "gaps": gaps,

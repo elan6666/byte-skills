@@ -7,6 +7,8 @@ description: Super Router for Byte projects: entry activation, planning, brainst
 
 Use Byte as the unified project entry point while keeping ordinary reasoning, tool choice, and decomposition completely free in the current harness. Never add redundant quotas, capability caps, or artificial turn loops.
 
+For every task, silently check the deliverable and the method. Use relevant pending lessons on entry. At corrections, successful shortcuts or rework, improve the maintained skill or workflow and exercise its affected consumers in scope. At completion, check transfer or a counterexample. Do not wait for another reminder or force a change. See [task learning](../byte-evolve/references/learning.md).
+
 ## 1. Entry & Shared State
 
 Only for actionable work in an opted-in Workbench project, register the current session once (skip read-only queries):

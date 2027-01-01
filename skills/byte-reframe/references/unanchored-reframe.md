@@ -56,7 +56,11 @@ Whenever designing, optimizing, or fixing Byte collaboration, skills, scheduling
 3. **Upstream-First / Generalize-Before-Specialize（先通用后个性）**：Sink every reusable mechanism into the **Domain-Agnostic Core** (`byte-skills` / `~/.agents/skills`) first (**Separation of Mechanism and Policy**); express project specifics solely as a thin **Domain Overlay** in `.byte-os/program.json#skillHooks` or `.agents/skills/`.
 4. **Tactical Execution（回归当下实效）**：Once the generic substrate is sound, immediately resume the active task inside authorized boundaries (settling choices via cheap prototypes or 1-round autonomous seminars) to produce real build/empirical evidence rather than governance churn.
 
+For any change, consider upstream causes, direct and indirect consumers, defaults, tests and installed copies. Modify only affected surfaces. Preserve an unaffected case. When the same issue returns after a change, revisit the original test and assumption. See the task learning guide in `byte-evolve`. A one-off correction or change of preference need not become a rule.
+
+For reader-facing work use `byte-reframe/references/reader-context.md`. Establish the audience and their actual task. Introduce unfamiliar objects by function before relying on a name. Keep exact terms when the reader needs them to act. Check independent entry points in isolation.
+
 ### Declarative Skill Hook Contract (SPI Slots)
 
-- Core default slots: `team_compose` (`["byte-reframe:light", "byte-bridge:team"]`), `pre_analysis` (`["byte-reframe:light"]`), `seminar_open` (`["byte-reframe:full"]`), `pre_handoff` (`["byte-reframe:light"]`), `pre_review` (`[]`), `post_decision` (`["decision-log", "self-evolve"]`), plus unrestricted custom slots (e.g. `interface_1`).
+- Core default slots: `team_compose` (`["byte-reframe:light", "byte-bridge:team"]`), `pre_analysis` (`["byte-reframe:light"]`), `seminar_open` (`["byte-reframe:full"]`), `pre_handoff` (`["byte-reframe:light"]`), `pre_review` (`[]`), `post_decision` (`["decision-log", "self-evolve"]`), `post_task` (`["byte-evolve:learn"]`), plus unrestricted custom slots (e.g. `interface_1`).
 - Three-layer merge in `skill_hooks.py` & `program.mjs`: **Core Defaults → Frontmatter Auto-Discovery (`hooks:`) → `program.json#skillHooks` Overlay** (respecting optional `disabled`), while `self_evolve.py` flags any unmounted local skills (`unmounted_project_skills`) or broken hooks (`broken_skill_hook`).

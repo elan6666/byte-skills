@@ -7,6 +7,8 @@ description: Super Runner for Byte workflows, detached run recovery, zero-token 
 
 Execute saved workflows, recover detached/interrupted outcomes, run zero-token event watchers, and manage remote GPU + authorized Colab compute pools without LLM polling loops.
 
+At a verified finish or retry, check the method that produced the outcome. Surface reusable fixes with evidence. Preserve the recorded outcome, owner, frozen criteria and run identities. Learning never extends a finished job or blocks acceptance. See [task learning](../byte-evolve/references/learning.md).
+
 ## 1. Zero-Token Event Loop (No Cron Needed)
 
 When waiting on multi-agent events, GPU lease releases, or Codex queues, prefer one zero-token watcher over polling or background cron jobs:

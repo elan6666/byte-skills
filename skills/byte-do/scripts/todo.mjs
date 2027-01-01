@@ -16,6 +16,7 @@ import {
   closeSync,
   unlinkSync,
 } from "node:fs";
+import { learningStatus } from './learning.mjs';
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -250,6 +251,7 @@ export function writeTodos(root, expectedRevision, mutator) {
       err.status = 409;
       throw err;
     }
+    const previous = new Map(store.items.map(i => [i.id, i.status]));
     const result = mutator(store);
     store.revision += 1;
     store.updatedAt = new Date().toISOString();
@@ -270,7 +272,10 @@ export function writeTodos(root, expectedRevision, mutator) {
     });
     renameSync(tempMd, markdown);
     tempMd = null;
-    return { store, result };
+    const transitions = store.items.filter(i => previous.get(i.id) !== i.status);
+    const reopened = transitions.some(i => previous.get(i.id) === 'done' && i.status !== 'archived');
+    const boundary = reopened ? 'reopened' : transitions.some(i => i.status === 'done') ? 'completed' : null;
+    return { store, result, ...(boundary ? {learning: {...learningStatus(root), boundary}} : {}) };
   } finally {
     for (const p of [tempJson, tempMd]) {
       if (p && existsSync(p)) {
@@ -958,7 +963,7 @@ function runCli() {
   }
 
   if (action === "add") {
-    const { store, result } = writeTodos(root, expectedRevision, (s) =>
+    const { store, result, learning } = writeTodos(root, expectedRevision, (s) =>
       applyTodoAction(s, "add", {
         title: v.title,
         status: v.status,
@@ -971,7 +976,7 @@ function runCli() {
       }),
     );
     console.log(
-      JSON.stringify({ revision: store.revision, item: result }, null, 2),
+      JSON.stringify({ revision: store.revision, item: result, learning }, null, 2),
     );
     return;
   }
@@ -979,7 +984,7 @@ function runCli() {
   if (action === "update" || action === "done" || action === "archive" || action === "delete") {
     const id = v.id || positionals[1];
     if (!id) throw Error("--id required");
-    const { store, result } = writeTodos(root, expectedRevision, (s) =>
+    const { store, result, learning } = writeTodos(root, expectedRevision, (s) =>
       applyTodoAction(s, action, {
         id,
         title: v.title,
@@ -992,7 +997,7 @@ function runCli() {
       }),
     );
     console.log(
-      JSON.stringify({ revision: store.revision, item: result }, null, 2),
+      JSON.stringify({ revision: store.revision, item: result, learning }, null, 2),
     );
     return;
   }
@@ -1044,7 +1049,7 @@ function runCli() {
         s.nativeId.startsWith(v.session),
     );
     if (!target) throw Error("未找到对应的原生待办会话: " + v.session);
-    const { store, result } = writeTodos(root, expectedRevision, (s) =>
+    const { store, result, learning } = writeTodos(root, expectedRevision, (s) =>
       applyTodoAction(s, "import_native", {
         harness: target.harness,
         sessionId: target.nativeId,
@@ -1060,6 +1065,7 @@ function runCli() {
           importedFrom: target.sessionKey,
           created: result.created.length,
           updated: result.updated.length,
+          learning,
           items: [...result.created, ...result.updated],
         },
         null,

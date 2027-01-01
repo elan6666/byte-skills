@@ -7,6 +7,8 @@ description: Super Mesh for cross-chat agent collaboration: live Bridge delivery
 
 Connect independent agent sessions across Codex, Antigravity, ZCode, Claude, and Kimi while preserving original chat ownership, project constraints, and verifiable evidence handoffs. (Short same-task helpers remain native subagents.)
 
+At handoff, pass the affected contract, reusable fix and remaining uncertainty when helpful. Respect project boundaries and existing communication authority. A delivery receipt alone cannot confirm improvement. See [task learning](../byte-evolve/references/learning.md).
+
 ## 1. Quick Delivery & Background Queue Guard
 
 ```bash

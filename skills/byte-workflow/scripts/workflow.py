@@ -1381,6 +1381,14 @@ def main(argv=None):
         else:
             nonempty(args.event_id, "event ID")
             result = mutate(args)
+            if args.command == "advance" and result.get("status") == "complete":
+                # Advice only after successful durable acceptance. Preserve standalone installs.
+                try:
+                    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "byte-evolve/scripts"))
+                    import learning
+                    result["learning"] = learning.summary(args.project)
+                except (ImportError, AttributeError, OSError):
+                    result["learning"] = {"enabled": False, "error": "learning-unavailable"}
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return 0
     except (Invalid, OSError, ValueError, TypeError, KeyError) as exc:

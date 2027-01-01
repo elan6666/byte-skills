@@ -22,6 +22,7 @@ CORE_SLOTS = (
     "pre_handoff",
     "pre_review",
     "post_decision",
+    "post_task",
 )
 
 DEFAULT_HOOKS: dict[str, list[str]] = {
@@ -31,6 +32,7 @@ DEFAULT_HOOKS: dict[str, list[str]] = {
     "pre_handoff": ["byte-reframe:light"],
     "pre_review": [],
     "post_decision": ["decision-log", "self-evolve"],
+    "post_task": ["byte-evolve:learn"],
 }
 
 _RESERVED_OVERLAY_KEYS = {"disableDefault", "disabled"}

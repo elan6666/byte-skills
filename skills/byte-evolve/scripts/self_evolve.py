@@ -34,6 +34,7 @@ if str(_SCRIPT_DIR) not in sys.path:
 
 import audit_docs  # noqa: E402
 import expectation_audit  # noqa: E402
+import learning  # noqa: E402
 import fast_router  # noqa: E402
 import gate_lock  # noqa: E402
 import watchdog  # noqa: E402
@@ -432,6 +433,7 @@ def cmd_pulse(
     root_real = project.resolve()
     state_file = root_real / ".byte-os" / "evolve-state.json"
     proposals_file = root_real / ".byte-os" / "evolve-proposals.json"
+    lesson = learning.summary(root_real)
     prev = audit_docs.safe_read_json(state_file) or {}
     last_pulse = parse_iso(prev.get("lastPulseAt"))
     now = utc_now()
@@ -449,6 +451,7 @@ def cmd_pulse(
                 "schema": 1,
                 "due": False,
                 "status": "not_due",
+                "learning": lesson,
                 "project": str(root_real),
                 "lastPulseAt": prev.get("lastPulseAt"),
                 "ageDays": round(age_days, 3),
@@ -503,6 +506,14 @@ def cmd_pulse(
     stale_lanes = _find_stale_lane_docs(root_real)
     proposals = _mine_evolution_proposals(root_real, recent_events, stale_lanes)
     expectation = expectation_audit.scan_project(root_real, days=3.0, write=True)
+    repeat = expectation.get("possibleRepeatFeedback", 0)
+    if repeat and lesson.get("enabled"):
+        proposals.append({
+            "id": "check-repeated-feedback", "kind": "review_method", "severity": "info",
+            "title": "可能有重复提醒，核对本轮交付、上游方法和先前改进是否生效。",
+            "evidenceCount": repeat, "evidence": [".byte-os/expectation-audit.json"],
+            "suggestedAction": "查实后修复并用反例验证。文本匹配本身不授权改动，也不证明发生回退。",
+        })
     for gap in expectation.get("gaps") or []:
         proposals.append({
             "id": f"expectation-gap-{gap['id']}",
@@ -529,6 +540,14 @@ def cmd_pulse(
         root_real, recent_events, seminar_triggers
     )
     proposals.extend(linkage_proposals)
+    regressions = lesson.get("counts", {}).get("review", 0)
+    if regressions:
+        proposals.insert(0, {
+            "id": "learning-regression", "kind": "review_learning_method", "severity": "info",
+            "title": f"{regressions} 项改进出现回退，复查原假设、漏检原因和适用范围。",
+            "evidenceCount": regressions, "evidence": [".byte-os/learning.json"],
+            "suggestedAction": "重放原失败与新反例，检查入口和受影响的使用方。收窄、替换或撤销无效方法。",
+        })
 
     actions = list(hygiene.get("recommendedActions", []))
     if invalid_locks > 0:
@@ -574,6 +593,7 @@ def cmd_pulse(
     checked_at = utc_now_iso()
 
     proposals_payload = {
+        "learning": lesson,
         "schema": 1,
         "updatedAt": checked_at,
         "triggerReason": trigger_reason,
@@ -589,6 +609,7 @@ def cmd_pulse(
 
     state = {
         "schema": 1,
+        "learning": lesson,
         "lastPulseAt": checked_at,
         "triggerReason": trigger_reason,
         "cadenceDays": cadence_days,
@@ -614,6 +635,7 @@ def cmd_pulse(
         "ok": all_ok,
         "schema": 1,
         "due": True,
+        "learning": lesson,
         "triggerReason": trigger_reason,
         "status": status,
         "project": str(root_real),

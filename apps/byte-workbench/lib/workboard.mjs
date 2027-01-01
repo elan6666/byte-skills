@@ -228,6 +228,8 @@ export function displaySnapshot(raw, options = {}){
   let program=null;
   try {
     program=readProgram(raw.project.root);
+    const review = program?.learning?.counts?.review;
+    if (review) warnings.push(`有 ${review} 项方法改进在后续任务中出现回退，请复查原假设及验证方式。`);
     if(program?.invalid.length||program?.unhandled.some(e=>e.state==='conflict'))warnings.push('持续项目有待核对的接手或事件凭据。');
   } catch { warnings.push('持续项目记录无效，请检查项目文件。');program={status:'invalid',lanes:[],pausedLanes:[],unhandled:[],invalid:[]}; }
   let todos = {schema:1,revision:0,nextSeq:1,updatedAt:null,items:[]};

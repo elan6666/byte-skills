@@ -206,10 +206,10 @@ export function createWorkbench({
         const { revision, action, value } = body;
         const p = catalog.get(id);
         const payload = action === 'add' ? { source: 'workbench', ...value } : value;
-        const { store, result } = writeTodos(p.root, revision ?? null, (s) =>
+        const { store, result, learning } = writeTodos(p.root, revision ?? null, (s) =>
           applyTodoAction(s, action, payload),
         );
-        return send(res, 200, { todos: store, result, snapshot: snapshot(id) });
+        return send(res, 200, { todos: store, result, learning, snapshot: snapshot(id) });
       }
       if (req.method === "GET" && url.pathname === "/api/recall") {
         if (id === demoProject.id || demoOnly)

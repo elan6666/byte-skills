@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // A program belongs to the checkout. It never starts a model or sends a message.
+import { learningStatus } from './learning.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, lstatSync, readFileSync, watch } from 'node:fs';
@@ -167,6 +168,7 @@ const DEFAULT_SKILL_HOOKS = {
   pre_handoff: ['byte-reframe:light'],
   pre_review: [],
   post_decision: ['decision-log', 'self-evolve'],
+  post_task: ['byte-evolve:learn'],
 };
 
 function scanFrontmatterHooks(root) {
@@ -277,9 +279,10 @@ export function readProgram(root) {
     quotaBalancing:parseQuotaBalancing(raw.quotaBalancing),
     sessionProfiles:profiles(raw,new Set([lead,...rows.map(l=>l.owner),...pausedLanes.map(l=>l.owner)])),
   };
+  const resolvedSkillHooks = resolveSkillHooks(root,raw);
   return {version,revision,status,objective,lead,policy,
     ...meta,lanes:rows,pausedLanes,unhandled,invalid,
-    resolvedSkillHooks: resolveSkillHooks(root, raw),
+    resolvedSkillHooks, learning: learningStatus(root,resolvedSkillHooks),
     ...(raw.reframePolicy && typeof raw.reframePolicy === 'object' ? {reframePolicy: raw.reframePolicy} : {}),
     ...(raw.autonomousDecisionPolicy && typeof raw.autonomousDecisionPolicy === 'object' ? {autonomousDecisionPolicy: raw.autonomousDecisionPolicy} : {}),
     ...(typeof raw.taskPolicy==='string' && raw.taskPolicy.trim()?{taskPolicy:raw.taskPolicy.trim()}:{}),

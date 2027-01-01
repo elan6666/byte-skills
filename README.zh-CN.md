@@ -47,6 +47,8 @@ $byte-do 实现这个改动，运行相关检查，把结果和证据给我看�
 | [`byte-workflow`](skills/byte-workflow/SKILL.md) | 可复用工作流、断线恢复、0-Token 事件守望（`zero_token_watch.py`）、多卡 GPU/Colab 池调度与 7 列决策账本（`decision_log.py`）。 |
 | [`byte-evolve`](skills/byte-evolve/SKILL.md) | 免定时事件驱动自进化：多端用户期望偏差审计、连续治理停滞检测、防“设计了没用上”死链体检（含未挂载技能/坏钩子检测）与规则下沉。 |
 
+[任务中的学习](skills/byte-evolve/references/learning.md)把成果修正、方法改进、影响分析与后续实效复查连起来。用 `learning.py status` 查看待验证项，用 `impact.py` 查可能受影响的调用方。普通任务无需另写报告。
+
 团队协作时，总控派发有明确范围的任务，执行会话交回结果和证据，总控在既有授权边界内自主抉择收敛后推进下游工作。[多智能体协同指南](skills/byte-bridge/references/multi-agent-thinking.md) · [工作流格式与命令](skills/byte-workflow/references/format.md)
 
 ## 随模型能力升级维护 Byte

@@ -168,6 +168,8 @@ def test_self_evolve_detects_unused_capability_watch_and_program_status(tmp_path
     assert status_data["reframePolicy"]["enabled"] is True
     assert status_data["autonomousDecisionPolicy"]["enabled"] is True
     assert status_data["selfEvolve"]["reframeRecommended"] == "full"
+    assert status_data["resolvedSkillHooks"]["post_task"] == ["byte-evolve:learn"]
+    assert status_data["learning"]["action"] == "reflect-if-useful"
     assert status_data["selfEvolve"]["unusedCapabilitiesCount"] >= 1
 
     # zero_token_watch surfaces the same reframe signal when auto-tick runs

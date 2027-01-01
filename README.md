@@ -47,6 +47,8 @@ Describe the outcome, constraints, and acceptance criteria. Byte follows **Zoom-
 | [`byte-workflow`](skills/byte-workflow/SKILL.md) | Reusable workflows, detached run recovery, zero-token watching (`zero_token_watch.py`), GPU/Colab compute pools, and the 7-col decision ledger (`decision_log.py`). |
 | [`byte-evolve`](skills/byte-evolve/SKILL.md) | Zero-cron event-driven self-evolution: multi-harness user expectation audits, governance-stall detection, unused capability / unmounted-hook checks, and rule sinking. |
 
+[Task learning](skills/byte-evolve/references/learning.md) follows the outcome, method, affected consumers and later transfer. Use `learning.py status` for local follow-up and `impact.py` for likely consumers. Short tasks require no report.
+
 In a team, the lead assigns scoped work, workers return verifiable artifacts, and technical choices inside authorized boundaries converge autonomously via prototypes or 1-round seminars. [Multi-agent thinking guide](skills/byte-bridge/references/multi-agent-thinking.md) · [Workflow format and commands](skills/byte-workflow/references/format.md)
 
 ## As models and clients improve

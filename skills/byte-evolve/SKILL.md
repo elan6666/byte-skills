@@ -1,11 +1,15 @@
 ---
 name: byte-evolve
-description: Super Evolve: zero-cron event-driven self-evolution, multi-harness user expectation drift audit, prose-to-rules sinking, and watchdog/quota gates.
+description: Improve outcomes, methods, skills and their checks on real tasks. Review cross-harness feedback, dependency impact, and evidence of transfer without cron.
 ---
 
 # Byte Evolve · Super Evolve
 
 Audit and continuously evolve Byte projects, roles, and skills from verified project & multi-harness evidence — automatically at event/entry boundaries without user reminders or cron timers.
+
+## Task learning by default
+
+Use [the four learning decisions](references/learning.md) throughout work. Fix the outcome, challenge the premise behind the method, follow changes through affected consumers, and check later transfer. Implement demonstrated improvements at the source within authorization. Repeated failure calls for revising the check itself. Skip empty reports and automatic rule growth. Review pending receipts with `scripts/learning.py status`. Use `scripts/impact.py` for source change analysis.
 
 ## 1. Zero-Cron Automatic Self-Evolution
 
@@ -25,13 +29,13 @@ python3 -B "$HOME/.agents/skills/byte-evolve/scripts/self_evolve.py" pulse --pro
 ## 2. Core Principles (Keep the Model Free)
 
 - Remove obsolete constraints instead of piling on prose; keep project hard boundaries, ownership, and verifiable acceptance, leaving reasoning and tool choice free.
-- When a mistake class repeats twice, climb the `correct` elimination ladder (**architecture → types → rule/lint naming the fix → behavior test proven on a real past mistake → minimal prose last**) and never keep duplicate prose beside a verified check.
+- When a verified improvement can transfer, use the `correct` elimination ladder (**architecture → types → rule/lint naming the fix → behavior test proven on a real past mistake → minimal prose last**) and never keep duplicate prose beside a verified check.
 - Sink mechanically checkable invariants into `.byte-os/rules.json` with anti-vacuous positive/negative controls and verify via:
   `python3 "$HOME/.agents/skills/byte-evolve/scripts/audit_docs.py" hygiene --project . --check-update --verify-controls`
 - Run instruction/skill ablations using strict blinding (no `eval/test/judge/score/candidate` leaks, A/B order swap, verbosity check, negative-control task; see [prose-ablation-and-invariants](references/prose-ablation-and-invariants.md)).
-- **Generalize-Before-Specialize (Open-Closed Core–Overlay)**: Always land reusable workflow improvements in the domain-agnostic [byte-skills](file:///Users/elan/code/byte-skills) core first. Mount project-specific skills via YAML frontmatter `hooks:` (self-registering) or `.byte-os/program.json#skillHooks` across core slots (`team_compose`, `pre_analysis`, `seminar_open`, `pre_handoff`, `pre_review`, `post_decision`) or any custom slot (no closed-world slot cap).
+- **Generalize-Before-Specialize (Open-Closed Core–Overlay)**: Put reusable improvements in the narrowest maintained owner. Byte core owns cross-domain mechanisms. Mount project-specific skills via YAML frontmatter `hooks:` (self-registering) or `.byte-os/program.json#skillHooks` across core slots (`team_compose`, `pre_analysis`, `seminar_open`, `pre_handoff`, `pre_review`, `post_decision`) or any custom slot (no closed-world slot cap).
 - Exposes `reframeSignal` (auto-detecting `governance_stall` / holds) and `featureUtilization` (flagging unused policies, broken/unmounted `skillHooks`, unclosed feedback, or stale open seminars) so `byte-do` and `byte-bridge` close loops without silent drops.
-- Persist confirmed cross-project user preferences in `.byte-os/USER.md`, single-role pitfalls in `.byte-os/agents/<role>/MEMORY.md`, and broadly reusable techniques back into [byte-skills](file:///Users/elan/code/byte-skills).
+- Keep personal preferences and private examples local. Share only validated, portable mechanisms.
 
 ## 3. Governance Toolkit Index
 
