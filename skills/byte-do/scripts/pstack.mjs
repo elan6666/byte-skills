@@ -51,51 +51,22 @@ function cmdList(args) {
 }
 
 function cmdRoute(args) {
-  const query = args.join(" ").trim();
-  const q = query.toLowerCase();
-  if (!q) {
-    console.log(
-      JSON.stringify({
-        query,
-        matches: [],
-        note: "未提供任务描述，交由当前代理结合 byte-do 模式自行判断。",
-      }, null, 2),
-    );
-    return;
-  }
-  const manifest = readJson(MANIFEST_FILE);
-  const scored = [];
-  for (const entry of manifest.entries) {
-    let score = 0;
-    const hitTriggers = [];
-    for (const trig of entry.triggers || []) {
-      const t = String(trig).toLowerCase();
-      if (t && q.includes(t)) {
-        score += 1 + Math.min(t.length, 24) / 24;
-        hitTriggers.push(trig);
-      }
-    }
-    if (score > 0) {
-      scored.push({
-        name: entry.name,
-        kind: entry.kind,
-        file: join("skills/byte-do/references/pstack", entry.file),
-        byteMode: entry.byteMode,
-        score: Number(score.toFixed(3)),
-        matchedTriggers: hitTriggers,
-      });
+  // A host may resolve an explicit combination. Never infer intent from prose.
+  const entries = readJson(MANIFEST_FILE).entries;
+  const byName = new Map(entries.map(e => [e.name, e]));
+  const names = new Set();
+  if (args[0] === "--use") {
+    for (let i = 0; i < args.length; i += 2) {
+      if (args[i] !== "--use" || !byName.has(args[i+1])) usage();
+      names.add(args[i+1]);
     }
   }
-  scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  const matches = scored.slice(0, 3);
-  const out = matches.length
-    ? { query, matches }
-    : {
-        query,
-        matches: [],
-        note: "未命中预设触发词，交由当前代理结合 byte-do 模式自行判断。",
-      };
-  console.log(JSON.stringify(out, null, 2));
+  const matches = [...names].map(name => {
+    const {kind, byteMode, file} = byName.get(name);
+    return {name, kind, byteMode, file: join("skills/byte-do/references/pstack", file)};
+  });
+  const catalog = names.size ? [] : entries.map(({name, byteMode, use}) => ({name, byteMode, use}));
+  console.log(JSON.stringify({decisionOwner: "model", matches, catalog}));
 }
 
 function cmdPath(args) {
@@ -220,7 +191,7 @@ async function cmdCheckUpdate() {
 function usage() {
   console.error(`Usage:
   node pstack.mjs list [--mode <mode>]
-  node pstack.mjs route "<task text>"
+  node pstack.mjs route [--use <name> ...]
   node pstack.mjs path <name>
   node pstack.mjs verify
   node pstack.mjs check-update`);

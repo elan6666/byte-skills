@@ -21,7 +21,7 @@ chat is replaced, keeping its document and original tasks. Unbound documents are
 valid, so main can define a role before its chat exists. A binding does not create
 a chat, display registration, native permissions or a Bridge connection.
 
-Commands below run from the installed **byte-plan** directory (Node.js 24.15–24.x,
+Commands below run from the installed **byte-do** directory (Node.js 24.15–24.x,
 standard library only). Use the actual selected project root:
 
 ```bash

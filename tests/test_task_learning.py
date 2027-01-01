@@ -117,3 +117,80 @@ def test_global_instructions_roundtrip(tmp_path):
     path.write_text(learning_defaults.BEGIN)
     with pytest.raises(ValueError):
         learning_defaults.update(path,"install")
+
+
+def test_managed_defaults_upgrade_preserves_other_bytes(tmp_path):
+    path = tmp_path.resolve() / "rules.md"
+    prefix, suffix = b"custom\r\n", b"\nother rules"
+    path.write_bytes(prefix + learning_defaults.PREVIOUS_BLOCK.encode() + suffix)
+    assert not learning_defaults.update(path, "check")
+    assert learning_defaults.update(path, "install")
+    assert path.read_bytes() == prefix + learning_defaults.BLOCK.encode() + suffix
+    assert learning_defaults.update(path, "remove")
+    assert path.read_bytes() == prefix + suffix
+    path.write_text(learning_defaults.PREVIOUS_BLOCK.replace("silently", "often"))
+    with pytest.raises(ValueError):
+        learning_defaults.update(path, "install")
+    assert "allow_implicit_invocation: true" in (REPO / "skills/byte-do/agents/openai.yaml").read_text()
+
+
+def measurement(root, task, **changes):
+    record = {"task": task, "case": "join-v1", "metric": "wrong-rows", "direction": "lower",
+              "methods": ["counterexample", "invariant"], "baseline": 5, "observed": 1,
+              "checksPassed": True, **changes}
+    path = root / (task + ".json")
+    path.write_text(json.dumps({"methodOutcome": record, "ignored": "private explanation"}))
+    return path.name
+
+
+def test_compare_combinations_without_credit_leak(tmp_path):
+    def observe(task, **changes):
+        return call(tmp_path, "observe", "--proof", measurement(tmp_path, task, **changes))
+    assert observe("first")["result"] == "helped"
+    assert observe("next", methods=["invariant", "counterexample"], observed=6)["result"] == "regressed"
+    assert observe("tie", observed=5)["result"] == "unclear"
+    assert observe("guard", observed=0, checksPassed=False)["result"] == "regressed"
+    summary = js_view(tmp_path)
+    assert summary == call(tmp_path, "status")
+    assert summary["methodOutcomes"] == [{"case":"join-v1", "methods":["counterexample","invariant"],
+        "metric":"wrong-rows","direction":"lower","helped":1,"regressed":2,"unclear":1,"tolerance":0}]
+    assert "private" not in str(summary) and "first" not in str(summary)
+    assert "private" not in (tmp_path/".byte-os/learning.json").read_text()
+    assert observe("different", case="join-v2", methods=[])["result"] == "helped"
+    assert observe("component", methods=["invariant"])["combination"]["helped"] == 1
+    assert observe("inverse", direction="higher")["result"] == "regressed"
+    assert observe("noise", tolerance=4)["result"] == "unclear"
+    assert observe("direct", methods=[])["result"] == "helped"
+    assert apply(tmp_path)["state"] == "pending"
+    summary = call(tmp_path, "status")
+    assert summary == js_view(tmp_path) and len(summary["methodOutcomes"]) == 5
+    assert summary["methodCount"] == len(call(tmp_path,"methods")["methodOutcomes"]) == 6
+    assert summary["methodReviews"] == 2
+    context = json.loads(subprocess.check_output([
+        sys.executable, "-B", REPO / "skills/byte-reframe/scripts/reframe_check.py",
+        "--recommend", "--project", tmp_path, "--task", "private brainstorm", "--json"
+    ], text=True))
+    assert context["learning"] == summary and "private" not in str(context)
+    assert context["decisionOwner"] == "model" and context["methods"] == []
+    assert summary == self_evolve.cmd_pulse(tmp_path, force=True, verify_controls=False)["learning"]
+    assert summary == self_evolve.cmd_auto_tick(tmp_path)["learning"]
+    assert not (tmp_path / ".byte-os/learning.json").stat().st_mode & 0o077
+
+
+def test_bad_measurements_no_success_or_learning(tmp_path):
+    def trial(name, success, **changes):
+        return call(tmp_path, "observe", "--proof", measurement(tmp_path,name,**changes), success=success)
+    for bad in ({"observed": float("nan")}, {"baseline": True}, {"checksPassed": 1},
+                {"direction": "max"}, {"methods": ["private instructions"]}, {"tolerance": -1}):
+        trial("bad", False, **bad)
+    assert not (tmp_path/".byte-os/learning.json").exists()
+    trial("unique", True)
+    trial("unique", False, observed=0)
+    call(tmp_path,"observe","--proof","../outside",success=False)
+    ref = {"path":str(tmp_path/"unique.json"), "sha256":"0"*64}
+    with pytest.raises(ValueError, match="receipt changed"):
+        learning.observe_accepted(tmp_path, ref)
+    assert call(tmp_path, "status")["methodOutcomes"][0]["helped"] == 1
+    (tmp_path/".byte-os/program.json").write_text('{"skillHooks":{"disabled":["byte-evolve:learn"]}}')
+    trial("disabled", False)
+    assert js_view(tmp_path) == call(tmp_path,"methods") == {"enabled":False}

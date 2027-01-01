@@ -143,7 +143,7 @@ Keep these concerns separate so relay authority stays small and auditable.
 - Session digests are durable by identity. `<harness>-latest.md` is a
   replaceable pointer to the session-specific digest, not the digest itself.
 
-## Write rules (enforced by every harness running byte-relay)
+## Write rules (enforced by every harness running byte-bridge)
 
 1. **Atomic writes only.** Write to `state.json.tmp` in the same directory,
    then `rename(2)` over `state.json`. Never write in place.

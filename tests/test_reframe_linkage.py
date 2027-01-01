@@ -67,25 +67,55 @@ def _make_linked_project(tmp_path: Path) -> Path:
     return proj
 
 
-def test_reframe_recommend_tiers(tmp_path: Path) -> None:
+def test_model_owns_method_selection_even_with_legacy_cache(tmp_path: Path) -> None:
     proj = _make_linked_project(tmp_path)
-    r_skip = reframe_check.recommend_tier("fix typo in lint format", project=proj, context="auto")
-    assert r_skip["tier"] == "skip"
-    r_light = reframe_check.recommend_tier("diagnose bottleneck in API latency", project=proj, context="auto")
-    assert r_light["tier"] == "light"
-    r_full = reframe_check.recommend_tier("新版本立项与方向抉择", project=proj, context="auto")
-    assert r_full["tier"] == "full"
-    assert r_full["autonomousDecisionRecommended"] is True
-    assert r_full["elevationOrder"] == [
-        "whole_system",
-        "long_horizon",
-        "generalize_before_specialize",
-        "tactical_execution",
-    ]
-    r_arch = reframe_check.recommend_tier("优化整体协作与持续加接口调度机制", project=proj, context="auto")
-    assert r_arch["antiBandAidCheck"] is True
-    assert r_skip["elevationOrder"] == []
-    assert r_skip["antiBandAidCheck"] is False
+    (proj / ".byte-os/evolve-state.json").write_text(json.dumps({
+        "reframeSignal": {"recommendedTier": "full"}, "seminarTriggersCount": 7,
+        "lastPulseAt": "2099-01-01T00:00:00Z"}))
+    topics = ["头脑风暴", "brainstorm", "fix typo in lint format", "新版本设计",
+              "Translate the word architecture", "优化", "复算", "変更して", ""]
+    outputs = [reframe_check.recommend_tier(x, project=proj) for x in topics]
+    assert all(x == outputs[0] for x in outputs)
+    assert outputs[0]["tier"] == "adaptive" and outputs[0]["decisionOwner"] == "model"
+    assert outputs[0]["requiredSteps"] == outputs[0]["elevationOrder"] == []
+    for context in ("pivot", "stall", "seminar", "mechanical"):
+        r = reframe_check.recommend_tier("review", project=proj, context=context,
+                                         methods=("control", "new-method", "control", "other"))
+        assert r["tier"] == "adaptive" and r["methods"] == ["control", "new-method", "other"]
+    assert reframe_check.recommend_tier(mode="full")["requiredSteps"]
+    status = subprocess.check_output(["node", str(ROOT / "skills/byte-do/scripts/program.mjs"), "status"],
+                                    cwd=proj, text=True)
+    assert json.loads(status)["selfEvolve"]["reframeRecommended"] == "adaptive"
+    cfg = proj / ".byte-os/program.json"
+    config = json.loads(cfg.read_text())
+    config["reframePolicy"]["enabled"] = False
+    cfg.write_text(json.dumps(config))
+    assert reframe_check.recommend_tier(project=proj)["tier"] == "skip"
+    assert skill_hooks.resolve_hooks(proj)["hooks"]["seminar_open"] == []
+    assert seminar_ctl._resolve_reframe_mode(proj, "auto") == "skip"
+    status = subprocess.check_output(["node", str(ROOT / "skills/byte-do/scripts/program.mjs"), "status"],
+                                    cwd=proj, text=True)
+    assert json.loads(status)["selfEvolve"]["reframeRecommended"] == "skip"
+
+
+def test_project_opt_out_and_explicit_formats(tmp_path):
+    proj = _make_linked_project(tmp_path)
+    cfg = proj / ".byte-os/program.json"
+    config = json.loads(cfg.read_text())
+    config["skillHooks"] = {"disabled": ["byte-reframe:light", "muted"],
+                            "seminar_open": ["byte-reframe:full", "muted"]}
+    cfg.write_text(json.dumps(config))
+    hooks = skill_hooks.resolve_hooks(proj)["hooks"]
+    assert hooks["team_compose"] == ["byte-bridge:team"]
+    assert hooks["seminar_open"] == ["byte-reframe:full"]
+    assert seminar_ctl._resolve_reframe_mode(proj, "auto") == "full"
+    assert seminar_ctl._resolve_attached_skills(proj) == []
+    assert "Reframe:full" in seminar_ctl._attach_reframe_prompt("discuss reframe", "full")
+    assert "Reframe:light" in seminar_ctl._attach_reframe_prompt("audit", "light")
+    assert seminar_ctl._attach_reframe_prompt("audit", "skip") == "audit"
+    status = subprocess.check_output(["node", str(ROOT / "skills/byte-do/scripts/program.mjs"), "status"],
+                                     cwd=proj, text=True)
+    assert json.loads(status)["resolvedSkillHooks"] == hooks
 
 
 def test_seminar_open_reframe_close_records_ledger_and_stall_trigger(tmp_path: Path) -> None:
@@ -97,12 +127,10 @@ def test_seminar_open_reframe_close_records_ledger_and_stall_trigger(tmp_path: P
     (ev_dir / "ev-1.md").write_text("# 协调治理同步\n更新规则文档与技能清单。\n", encoding="utf-8")
     (ev_dir / "ev-2.md").write_text("# 规则与交接文档\n调整 policy 与 handoff 说明。\n", encoding="utf-8")
 
-    trig = seminar_ctl.evaluate_triggers(proj)
-    kinds = {t["kind"] for t in trig["triggers"]}
-    assert "governance_stall" in kinds
-    stall_t = next(t for t in trig["triggers"] if t["kind"] == "governance_stall")
-    assert stall_t["recommendedReframe"] == "full"
-    assert stall_t["autonomousDecision"] is True
+    assert not seminar_ctl.evaluate_triggers(proj)["unverifiedHints"]
+    trig = seminar_ctl.evaluate_triggers(proj, include_hints=True)
+    assert {t["kind"] for t in trig["unverifiedHints"]} == {"governance_stall"}
+    assert trig["triggers"] == []
 
     opened = seminar_ctl.open_seminar(
         proj,
@@ -115,8 +143,8 @@ def test_seminar_open_reframe_close_records_ledger_and_stall_trigger(tmp_path: P
     )
     rid = opened["roomId"]
     room_rec = json.loads((proj / ".byte-os" / "seminars" / f"{rid}.json").read_text(encoding="utf-8"))
-    assert room_rec["reframeMode"] == "full"
-    assert "Reframe:full" in room_rec["posts"][0]["text"]
+    assert room_rec["reframeMode"] == "adaptive"
+    assert "Reframe:adaptive" in room_rec["posts"][0]["text"]
 
     closed = seminar_ctl.close_seminar(
         proj,
@@ -127,7 +155,7 @@ def test_seminar_open_reframe_close_records_ledger_and_stall_trigger(tmp_path: P
     assert closed["recordedDecision"] is True
     rows, errs = decision_log.load_rows(ledger)
     assert not errs and len(rows) == 1
-    assert rows[0]["decision"].startswith("[reframe:full][seminar]")
+    assert rows[0]["decision"].startswith("[seminar]")
 
 
 def test_self_evolve_detects_unused_capability_watch_and_program_status(tmp_path: Path) -> None:
@@ -147,12 +175,11 @@ def test_self_evolve_detects_unused_capability_watch_and_program_status(tmp_path
     (ev_dir / "ev-g2.md").write_text("# 再一轮文档\n继续写协调手账。\n", encoding="utf-8")
 
     pulse = self_evolve.cmd_pulse(proj, force=True, verify_controls=False)
-    assert pulse["reframeSignal"]["recommendedTier"] == "full"
+    assert pulse["reframeSignal"]["recommendedTier"] == "adaptive"
     unused_ids = {u["id"] for u in pulse["featureUtilization"]["unused"]}
-    assert "reframe_not_logged_in_decisions" in unused_ids
+    assert "reframe_not_logged_in_decisions" not in unused_ids
     prop_kinds = {p["kind"] for p in pulse["proposals"]}
-    assert "reframe_trigger" in prop_kinds
-    assert "unused_capability" in prop_kinds
+    assert "reframe_trigger" not in prop_kinds
 
     # program.mjs status surfaces policies & cached selfEvolve reframe/linkage fields
     prog_mjs = ROOT / "skills/byte-do/scripts/program.mjs"
@@ -167,10 +194,10 @@ def test_self_evolve_detects_unused_capability_watch_and_program_status(tmp_path
     status_data = json.loads(proc.stdout)
     assert status_data["reframePolicy"]["enabled"] is True
     assert status_data["autonomousDecisionPolicy"]["enabled"] is True
-    assert status_data["selfEvolve"]["reframeRecommended"] == "full"
+    assert status_data["selfEvolve"]["reframeRecommended"] == "adaptive"
     assert status_data["resolvedSkillHooks"]["post_task"] == ["byte-evolve:learn"]
     assert status_data["learning"]["action"] == "reflect-if-useful"
-    assert status_data["selfEvolve"]["unusedCapabilitiesCount"] >= 1
+    assert status_data["selfEvolve"]["unusedCapabilitiesCount"] == len(unused_ids)
 
     # zero_token_watch surfaces the same reframe signal when auto-tick runs
     fake_tick = json.dumps({
@@ -188,7 +215,7 @@ def test_self_evolve_detects_unused_capability_watch_and_program_status(tmp_path
     finally:
         zero_token_watch.subprocess.run = orig_run  # type: ignore[assignment]
     assert zt is not None
-    assert zt["reframeRecommended"] == "full"
+    assert zt["reframeRecommended"] == "adaptive"
     assert zt["unusedCapabilitiesCount"] == 2
     assert zt["seminarTriggersCount"] == 1
 
@@ -197,7 +224,7 @@ def test_skill_hooks_spi_overlay_seminar_and_dead_link_audit(tmp_path: Path) -> 
     proj = _make_linked_project(tmp_path)
     # 1. Generic zero-config defaults work out of the box
     default_res = skill_hooks.resolve_hooks(proj)
-    assert default_res["hooks"]["seminar_open"] == ["byte-reframe:full"]
+    assert default_res["hooks"]["seminar_open"] == ["byte-reframe:adaptive"]
     assert default_res["hooks"]["post_decision"] == ["decision-log", "self-evolve"]
 
     # 2. Add project local skills + domain overlay (one mounted, one unmounted, one missing)
@@ -217,7 +244,7 @@ def test_skill_hooks_spi_overlay_seminar_and_dead_link_audit(tmp_path: Path) -> 
     prog_file.write_text(json.dumps(prog_obj, ensure_ascii=False, indent=2), encoding="utf-8")
 
     res = skill_hooks.resolve_hooks(proj)
-    assert res["hooks"]["seminar_open"] == ["byte-reframe:full", "domain-planner"]
+    assert res["hooks"]["seminar_open"] == ["byte-reframe:adaptive", "domain-planner"]
     assert res["projectOverlayCount"] == 2
 
     val = skill_hooks.validate_hooks(proj)
@@ -254,14 +281,14 @@ def test_skill_hooks_spi_overlay_seminar_and_dead_link_audit(tmp_path: Path) -> 
     )
     assert proc.returncode in (0, 2)
     status_data = json.loads(proc.stdout)
-    assert status_data["resolvedSkillHooks"]["seminar_open"] == ["byte-reframe:full", "domain-planner"]
+    assert status_data["resolvedSkillHooks"]["seminar_open"] == ["byte-reframe:adaptive", "domain-planner"]
 
 
 def test_open_hooks_frontmatter_autodiscovery_and_team_compose(tmp_path: Path) -> None:
     proj = _make_linked_project(tmp_path)
     # 1. Generic defaults include team_compose out of the box
     base = skill_hooks.resolve_hooks(proj)
-    assert base["hooks"]["team_compose"] == ["byte-reframe:light", "byte-bridge:team"]
+    assert base["hooks"]["team_compose"] == ["byte-reframe:adaptive", "byte-bridge:team"]
 
     # 2. A local skill self-registers via YAML frontmatter WITHOUT touching program.json
     auto_skill = proj / ".agents" / "skills" / "auto-composer"
@@ -288,7 +315,7 @@ def test_open_hooks_frontmatter_autodiscovery_and_team_compose(tmp_path: Path) -
     assert "auto-composer" in res["autoDiscovered"]
     assert "custom_interface_1" in res["customSlots"]
     assert "custom_interface_2" in res["customSlots"]
-    assert res["hooks"]["team_compose"] == ["byte-reframe:light", "auto-composer"]
+    assert res["hooks"]["team_compose"] == ["byte-reframe:adaptive", "auto-composer"]
     assert res["hooks"]["custom_interface_1"] == ["auto-composer"]
     assert res["hooks"]["custom_interface_2"] == ["auto-composer"]
 
@@ -308,7 +335,7 @@ def test_open_hooks_frontmatter_autodiscovery_and_team_compose(tmp_path: Path) -
     )
     assert proc.returncode in (0, 2)
     status_data = json.loads(proc.stdout)
-    assert status_data["resolvedSkillHooks"]["team_compose"] == ["byte-reframe:light", "auto-composer"]
+    assert status_data["resolvedSkillHooks"]["team_compose"] == ["byte-reframe:adaptive", "auto-composer"]
     assert status_data["resolvedSkillHooks"]["custom_interface_1"] == ["auto-composer"]
     assert status_data["resolvedSkillHooks"]["custom_interface_2"] == ["auto-composer"]
 
@@ -344,3 +371,14 @@ def test_expectation_audit_zoom_out_and_five_skill_minimalism(tmp_path: Path) ->
 
 
 
+
+
+def test_available_skills_and_method_references_are_reachable():
+    import re
+    skills = ROOT / "skills"
+    pages = [*skills.glob("*/SKILL.md"), *skills.glob("*/references/*.md"),
+             *skills.glob("byte-do/references/modes/*.md")]
+    for page in pages:
+        for href in re.findall(r"\]\(([^)]+)\)", page.read_text()):
+            if "://" not in href and not href.startswith("#"):
+                assert (page.parent / href.split("#")[0]).is_file(), (page, href)

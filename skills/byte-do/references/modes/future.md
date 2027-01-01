@@ -1,4 +1,4 @@
-Only for an actionable follow-up in an enabled Workbench, reuse or establish [entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
+Only for an actionable follow-up in an enabled Workbench, reuse or establish [entry registration](../../SKILL.md#1-entry--shared-state).
 Keep a discussion-only or read-only request within its requested scope.
 
 # Byte Future

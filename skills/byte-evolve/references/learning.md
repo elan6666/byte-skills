@@ -23,6 +23,24 @@ Consider the whole affected system even for small fixes. Check producers, caller
 - Research. A stronger average hides a changed denominator. Correct the claim, test the reporting utility and check that tables, plots and handoffs use the same population.
 - Creative work. If a legible desktop layout breaks on mobile, adjust the layout source, export and preview sizes together. Leave unrelated brand choices alone.
 
+## Compare methods during real work
+
+The assistant handles this without a manual invocation. At a meaningful decision, check relevant local `learning.py status` results if present. `methods` returns all groups when the compact view omits a relevant case. Match by task structure, stakes, evidence quality and constraints. Prioritize a credible counterexample over a high success count. Direct execution is always available. If the evidence does not transfer, ignore it.
+
+For a measurable comparison, use the real outcome metric and a credible baseline on equivalent inputs. Fix any tolerance before inspecting the result. Check other important outcomes such as correctness, rework and cost. If authorized to keep local evidence, use `python3 -B ~/.agents/skills/byte-evolve/scripts/learning.py observe --proof checks/comparison.json` when a verified check yields data like this illustrative record.
+
+```json
+{"methodOutcome":{"task":"import-b","case":"unordered-join-v1","methods":["invariant","counterexample"],"metric":"wrong-rows","direction":"lower","baseline":8,"observed":0,"tolerance":0,"checksPassed":true}}
+```
+
+When using Byte Workflow, include a verified `methodOutcome` in the existing project-local `step_result` receipt. A successful `advance` records it after the transition, including an accepted measurement of a worse result. Skip the separate observe command. A failed step, retry, opt-out or ordinary completion adds no measurement. A measurement error never alters workflow acceptance.
+
+Use sanitized project-local labels, with `[]` for direct work. The case identifies the comparison including its baseline, units, input regime and protocol. Use a different case for changed conditions. Method labels are open-ended. A changed method can have a versioned label. Describe a sequence as one label if order matters. Never store prompts, private reasoning, secrets, customer identifiers or raw samples. Leave evidence and the ledger out of Git. Skip writes during read-only work.
+
+The command binds each task to one local proof. It compares finite values in the indicated direction. A failed guard counts as a regression even if the headline improved. Changes inside tolerance remain unclear. Preserve failures and ties. Check that the measurements and controls are real before recording them. A hash cannot prove validity. For qualitative evidence, use the correction and later assessment below. Never invent measurements.
+
+The next relevant task receives evidence for that case and exact combination. No component gets separate credit. Retest promising combinations on fresh work, investigate relevant regressions and narrow or retire failed approaches. New evidence may change the choice at any time. Counts are observations, never causal proof, global priorities or automatic permission. Generalize a validated improvement through the maintained method within authorized scope. Ordinary tasks need no extra record.
+
 ## Optional local evidence for changes worth revisiting
 
 Use the project or skill source that owns the change. For a meaningful cross-task improvement, record a small sanitized receipt where local state is allowed. When reusing a skill with its own checkout, check its local ledger there too. Check `status` for relevant pending keys, then `show --key KEY` for the expected outcome. Program entry (including cache), todo transitions, accepted workflows and evolution pulses surface short summaries. Reopening work is a cue to check the reason. When a matching later task supplies evidence, assess the result before finishing. No matching task means no claim of improvement. Ordinary one-offs need no new files or ceremony.

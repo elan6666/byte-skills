@@ -165,6 +165,37 @@ class WorkflowEngineTests(unittest.TestCase):
         result = self.call("route", "--caller-session", "codex:supervisor", "--main-status", "idle")
         self.assertEqual(result[1]["action"], "stop_monitor")
 
+    def test_verified_step_feeds_comparison_only_after_commit(self):
+        metrics, baseline, _ = self.real_trial(0)
+        after, output, _ = self.real_trial(2)
+        comparison = {"task": "fit-one", "case": "fit-v1", "metric": "loss", "direction": "lower",
+                      "baseline": metrics["loss"], "observed": after["loss"], "checksPassed": True,
+                      "methods": ["direct-check","alternative"]}
+        def receipt(name, facts, data):
+            original = self.proof("step_result", facts, sources=[hashref(baseline),hashref(output)], methodOutcome=data)
+            target = self.project / name
+            target.write_bytes(original.read_bytes())
+            return target
+
+        ledger = self.project / ".byte-os/learning.json"
+        bad = receipt("unaccepted.json", {"observed":False}, comparison)
+        self.assertEqual(self.change("advance",evidence=bad)[0], 1)
+        self.assertFalse(ledger.exists())
+        proof = receipt("valid.json", {"observed":True}, comparison)
+        code, result = self.change("advance", evidence=proof, event="observe-once", revision=0)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["observation"]["result"], "helped")
+        self.assertEqual(result["learning"]["methodOutcomes"][0]["helped"], 1)
+        before = ledger.read_bytes()
+        again = self.change("advance", evidence=proof, event="observe-once", revision=0)
+        self.assertTrue(again[1]["idempotent"])
+        invalid = receipt("incomplete.json", {"reviewed":True}, {})
+        code, result = self.change("advance", evidence=invalid)
+        self.assertEqual(code, 0)
+        self.assertEqual(result["observation"]["error"], "check-local-measurement")
+        self.assertEqual(self.workflow()["step"], "experiment")
+        self.assertEqual(before, ledger.read_bytes())
+
     def test_stale_and_duplicate_events_cannot_advance_twice(self):
         proof = self.proof("step_result", {"observed": True})
         first = self.change("advance", evidence=proof, event="same-event", revision=0)

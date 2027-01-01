@@ -9,6 +9,8 @@ Execute saved workflows, recover detached/interrupted outcomes, run zero-token e
 
 At a verified finish or retry, check the method that produced the outcome. Surface reusable fixes with evidence. Preserve the recorded outcome, owner, frozen criteria and run identities. Learning never extends a finished job or blocks acceptance. See [task learning](../byte-evolve/references/learning.md).
 
+If a step has a real baseline comparison, include [methodOutcome](../byte-evolve/references/learning.md) in its verified project-local `step_result`. An accepted advance captures the outcome automatically, including setbacks. Keep step acceptance independent. Skip invented metrics and ordinary bookkeeping.
+
 ## 1. Zero-Token Event Loop (No Cron Needed)
 
 When waiting on multi-agent events, GPU lease releases, or Codex queues, prefer one zero-token watcher over polling or background cron jobs:
@@ -17,7 +19,7 @@ When waiting on multi-agent events, GPU lease releases, or Codex queues, prefer 
 python3 -B "$HOME/.agents/skills/byte-workflow/scripts/zero_token_watch.py" --project . --interval 20 --max-seconds 2400
 ```
 
-- Exits immediately when any active `program.json` lane emits a `.md` event, `.byte-os/compute-lease.json` changes, `seminar_posts` arrive, or a Codex queue stalls, invoking `self_evolve.py auto-tick` and surfacing `reframeRecommended` & `unusedCapabilitiesCount`.
+- Exits immediately on active lane events, compute-lease changes, seminar posts or stalled queues. The watcher exposes local outcome summaries and capability signals. Reassess the task on wake. Cached tiers cannot choose an approach or start work.
 - Also consult [zero-token watcher guide](references/zero-token-loop.md) and [long-running-work](references/long-running-work.md).
 
 ## 2. Mode & Compute Pool Index (Progressive Disclosure)

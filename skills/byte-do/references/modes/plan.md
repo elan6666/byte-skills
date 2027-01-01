@@ -1,5 +1,5 @@
 Only for actionable work in an enabled Workbench, reuse or establish
-[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
+[entry registration](../../SKILL.md#1-entry--shared-state).
 Skip registration for read-only requests.
 
 # Byte Plan
@@ -7,7 +7,7 @@ Skip registration for read-only requests.
 Use the user's requested format and project conventions. For a chat-only
 plan, answer directly. Save a plan when requested, when needed for a handoff,
 or when the project tracks actionable work. Reuse the existing document or
-[enabled board](references/workboard.md) and task ID.
+[enabled board](../workboard.md) and task ID.
 
 ## Useful Plan Content
 
@@ -19,13 +19,13 @@ open decisions and next authorized action.
 For exploratory work, plan to the next decision and adapt to evidence.
 For a confirmatory evaluation, preserve the frozen claim, data split,
 metrics and acceptance under the project protocol. An existing pinned
-[workflow](../byte-workflow/SKILL.md) owns its state transitions.
+[workflow](../../../byte-workflow/SKILL.md) owns its state transitions.
 
 Planning alone grants no authority to implement, delegate, start jobs or
 schedule checks. Within already authorized work, continue toward the
 requested outcome. For supervised work, preserve the
-[existing return path](references/long-running-work.md).
+[existing return path](../long-running-work.md).
 
 ## Vendored pstack workflow
 
-For multi-step engineering tasks, select a matching playbook via [poteto-mode](../pstack/skills/poteto-mode/SKILL.pstack.md) and copy its concrete steps verbatim into the native checklist (`update_steps`/`update_plan`) and `todo.mjs` when tracked across chats.
+For a complex plan, [poteto-mode](../pstack/skills/poteto-mode/SKILL.pstack.md) offers optional playbooks. Keep only steps that serve the goal. Adapt the plan when constraints or evidence change.

@@ -1,13 +1,13 @@
 # Team queue and role boundaries
 
-Use [Byte Team](../../byte-team/SKILL.md) for a lead and multiple worker
+Use [Byte Bridge](../../byte-bridge/SKILL.md) for a lead and multiple worker
 chats. Reuse the project workboard and [role documents](agent-collaboration.md).
 The lead selects priorities, prepares dispatch and checks returns. Each worker
 gets their role document, scoped task, expected deliverables and acceptance.
 
 ## Set up and queue work
 
-Run these from the installed `byte-plan` directory. Create role documents and
+Run these from the installed `byte-do` directory. Create role documents and
 bind them to observed native sessions using `scripts/agents.mjs`. To adopt
 an existing role file in place, run `node scripts/agents.mjs --project PATH
 --action use-document --id content --document agent.md`. Future assignments
@@ -22,7 +22,7 @@ the bound lead. Then save ordinary task plans with these fields:
     "workflowIds": ["listing-a", "campaign-a"],
     "priority": 60,
     "resources": ["asset:shop-a/product-a"],
-    "skills": ["byte-build", "skills/product-images/SKILL.md"]
+    "skills": ["byte-do", "skills/product-images/SKILL.md"]
   },
   "dependsOn": ["approve-source-images"]
 }

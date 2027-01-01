@@ -1,5 +1,5 @@
 Only for actionable work in an enabled Workbench, reuse or establish
-[entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
+[entry registration](../../SKILL.md#1-entry--shared-state).
 Skip registration for read-only requests.
 
 # Byte Research
@@ -15,15 +15,15 @@ Keep material findings and failures together in the existing project record.
 For confirmation, fix the claim and evaluation before examining held-out results.
 Respect existing exposure history.
 
-Choose the research method, sequence, effort and [collaboration](references/multi-agent-thinking.md)
+Choose the research method, sequence, effort and [collaboration](../multi-agent-thinking.md)
 that best answer the question. Adapt when evidence changes. An exploratory run
 does not need a milestone review. For promotion or publication, apply the
 project’s evaluation and independent sign-off requirements.
 
 Use primary sources for changing facts. Separate observations from inferences
 and cite evidence where it supports a claim. Reuse the project’s
-[evaluation harness](references/frozen-eval-harness.md) when applicable.
-Keep [evidence](references/evidence-contract.md) with the result, including
+[evaluation harness](../frozen-eval-harness.md) when applicable.
+Keep [evidence](../evidence-contract.md) with the result, including
 contrary findings. For a shared project, update its existing handoff at milestones.
 
 Respect the current scope, data boundaries and compute budget. A research
@@ -31,24 +31,21 @@ question alone grants no authority to launch an experiment. Within an
 authorized project, use the findings to choose the next useful action.
 ## Benchmark Checklist & Attack the Premise
 
-Before reporting or acting on a measured number (speedup, regression, throughput,
-or model metric), verify:
+Verify material measurements using checks appropriate to the claim and the required protocol. Useful checks include the following.
 
 1. **Limiter**: name what bounds the number (profile outside the timed run).
 2. **Tuning parity**: ensure every arm runs realistic production flags/settings.
 3. **Physical/arithmetic limits**: check numbers against bandwidth, cores, or bounds.
 4. **Error counts**: confirm outputs are correct and non-erroring, not fast rejects.
-5. **Repeatability**: run >= 5 alternating trials (A, B, A, B) and report median + range.
+5. **Repeatability**: choose replication and ordering appropriate to the variance and cost. Report uncertainty.
 6. **End-to-end relevance**: pair micro numbers with their share of the real path.
 7. **Work actually happened**: rule out lazy evaluation, caches, no-ops, or timeouts.
 
-**Attack the premise**: when two or more fixes sharing the same assumption fail
-the same gate, stop patching. Write the premise down explicitly and run a direct
-test on that premise before writing a third fix.
+**Attack the premise.** If an assumption may explain failures, test it directly. Reconsider the metric and alternative explanations when evidence changes.
 
 For assigned roles or supervised work, preserve the
-[handoff](../byte-plan/references/agent-collaboration.md) and
-[return path](references/long-running-work.md).
+[handoff](../agent-collaboration.md) and
+[return path](../long-running-work.md).
 
 ## Vendored pstack references
 

@@ -1,7 +1,7 @@
 interface:
   display_name: "Byte Do"
-  short_description: "Apply Byte project rules and use native tools."
+  short_description: "Choose methods for the task and adapt to measured results."
   default_prompt: "Apply $byte-do to this request. Use existing project rules and only the Byte capabilities this task needs."
 
 policy:
-  allow_implicit_invocation: false
+  allow_implicit_invocation: true

@@ -37,17 +37,17 @@ $byte-do 实现这个改动，运行相关检查，把结果和证据给我看�
 
 ## 选一个入口（5 大 Super-Skills 联动架构）
 
-单会话里直接描述目标、约束和验收条件。Byte 按 **Zoom-Out First（先整体长远与开放接口、再通用内核→项目覆盖层、最后回归当下实效）** 协作，5 个 Super-Skills 通过开放式 [`skillHooks`](skills/byte-reframe/scripts/skill_hooks.py)（含 `team_compose` 通用组建调度及 YAML frontmatter `hooks:` 自注册）实现代码级联动：
+直接说目标和约束即可。当前模型依据实际任务和证据自主选择、组合、创造、替换或跳过方法。默认入口 `byte-reframe:adaptive` 不按提示词分档，旧 `--task` 文本参数会被忽略。`pstack.mjs route` 提供目录，`--use NAME` 可多次指定已选条目。[项目挂载配置](skills/byte-reframe/scripts/skill_hooks.py)保留明确指定的格式和禁用选项。
 
 | 入口 | 什么时候用 |
 | --- | --- |
 | [`byte-do`](skills/byte-do/SKILL.md) | 超级入口与模式路由（`Plan` / `Brainstorm` / `Research` / `Build` / `Review` / `Status`），合并并透出 `resolvedSkillHooks`、前置 Reframe 与 `pstack` 方法包。 |
-| [`byte-reframe`](skills/byte-reframe/SKILL.md) | `/byte-reframe` 去锚定思考与 `Skip / Light / Full` 自动门控：反迎合前提审计、MECE 拆维、Sharpen 4 问、跨领域借词与开放式 `skillHooks` 注册器。 |
+| [`byte-reframe`](skills/byte-reframe/SKILL.md) | 按需质疑前提、重构问题、比较替代方案、寻找决定性证据。 |
 | [`byte-bridge`](skills/byte-bridge/SKILL.md) | 跨会话消息桥与高频率自主研讨室（`seminar_ctl.py` 自动挂入 Reframe 与领域技能，闭会自主拍板并自动入账 7 列决策台账）。 |
 | [`byte-workflow`](skills/byte-workflow/SKILL.md) | 可复用工作流、断线恢复、0-Token 事件守望（`zero_token_watch.py`）、多卡 GPU/Colab 池调度与 7 列决策账本（`decision_log.py`）。 |
-| [`byte-evolve`](skills/byte-evolve/SKILL.md) | 免定时事件驱动自进化：多端用户期望偏差审计、连续治理停滞检测、防“设计了没用上”死链体检（含未挂载技能/坏钩子检测）与规则下沉。 |
+| [`byte-evolve`](skills/byte-evolve/SKILL.md) | 记录实际效果、核实跨任务收益、检查影响范围和技能联动。 |
 
-[任务中的学习](skills/byte-evolve/references/learning.md)把成果修正、方法改进、影响分析与后续实效复查连起来。用 `learning.py status` 查看待验证项，用 `impact.py` 查可能受影响的调用方。普通任务无需另写报告。
+[任务中的学习](skills/byte-evolve/references/learning.md)按可比场景记录方法组合的实测改善、无明显变化和退步。安装技能后，可用 `python3 -B scripts/learning_defaults.py install codex antigravity claude` 将默认行为接入所选客户端。按需删去不用的客户端，`check` 可验证，`remove` 可撤销。日常小任务无需写日志。学习发生在方法和技能层面，不训练模型，不新增后台服务。
 
 团队协作时，总控派发有明确范围的任务，执行会话交回结果和证据，总控在既有授权边界内自主抉择收敛后推进下游工作。[多智能体协同指南](skills/byte-bridge/references/multi-agent-thinking.md) · [工作流格式与命令](skills/byte-workflow/references/format.md)
 

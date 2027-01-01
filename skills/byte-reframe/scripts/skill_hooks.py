@@ -26,10 +26,10 @@ CORE_SLOTS = (
 )
 
 DEFAULT_HOOKS: dict[str, list[str]] = {
-    "team_compose": ["byte-reframe:light", "byte-bridge:team"],
-    "pre_analysis": ["byte-reframe:light"],
-    "seminar_open": ["byte-reframe:full"],
-    "pre_handoff": ["byte-reframe:light"],
+    "team_compose": ["byte-reframe:adaptive", "byte-bridge:team"],
+    "pre_analysis": ["byte-reframe:adaptive"],
+    "seminar_open": ["byte-reframe:adaptive"],
+    "pre_handoff": ["byte-reframe:adaptive"],
     "pre_review": [],
     "post_decision": ["decision-log", "self-evolve"],
     "post_task": ["byte-evolve:learn"],
@@ -38,6 +38,7 @@ DEFAULT_HOOKS: dict[str, list[str]] = {
 _RESERVED_OVERLAY_KEYS = {"disableDefault", "disabled"}
 
 _BUILTIN_TOKENS = {
+    "byte-reframe:adaptive",
     "byte-reframe:skip",
     "byte-reframe:light",
     "byte-reframe:full",
@@ -152,6 +153,9 @@ def resolve_hooks(project_root: Path) -> dict[str, Any]:
         else set()
     )
 
+    policy = prog.get("reframePolicy")
+    if isinstance(policy, dict) and policy.get("enabled") is False:
+        disabled_set.update({"byte-reframe:adaptive", "byte-reframe:light", "byte-reframe:full"})
     auto_by_slot, auto_skills = _scan_frontmatter_hooks(project_root)
 
     overlay_slots = [
@@ -174,7 +178,13 @@ def resolve_hooks(project_root: Path) -> dict[str, Any]:
             extra = _dedupe([str(x) for x in extra_raw if isinstance(x, str)])
         elif isinstance(extra_raw, str) and extra_raw.strip():
             extra = [extra_raw.strip()]
-        overlays[slot] = _dedupe([*auto_items, *extra])
+        # Preserve prior per-slot opt-outs and explicit report formats.
+        legacy = "full" if slot == "seminar_open" else "light"
+        if f"byte-reframe:{legacy}" in disabled_set or any(
+            t.startswith("byte-reframe:") and t not in disabled_set for t in extra
+        ):
+            base = [t for t in base if t != "byte-reframe:adaptive"]
+        overlays[slot] = [t for t in _dedupe([*auto_items, *extra]) if t not in disabled_set]
         overlay_count += len(extra)
         merged[slot] = [
             tok for tok in _dedupe([*base, *auto_items, *extra]) if tok not in disabled_set

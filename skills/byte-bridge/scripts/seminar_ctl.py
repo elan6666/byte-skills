@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
-"""Event-driven autonomous seminar orchestrator for Byte projects.
+"""Seminar utilities for Byte projects.
 
-Enables agents across Antigravity and Codex to autonomously open, reply to, and
-close structured technical seminars based on REAL scientific/engineering
-inflection points (NOT fixed wall-clock schedules):
-  1. `repeated_hold`: same research track gets >= 2 consecutive HOLD verdicts.
-  2. `decision_pivot`: an event contains an explicit statistical/architectural
-     fork, direction pivot, or pre-registration boundary choice.
-  3. `milestone_handoff`: a major execution milestone seals and triggers
-     cross-track compute/architecture alignment.
-  4. `explicit_request`: any lane explicitly requests a seminar in its event or
-     `current.md` via `SEMINAR_REQUEST:` or `needs_seminar: true`.
+Explicit requests and room activity are operational events. Legacy prose
+matches are optional observations in the manual report only. They cannot
+start a seminar, select a thinking method, or enter the evolution queue.
 
 Every room & post is durably stored in `<project>/.byte-os/seminars/<roomId>.json`
 and mirrored atomically into Byte Desktop / Byte Workbench `rooms.sqlite` so the
@@ -222,32 +215,37 @@ def _mirror_close_room(db_path: Path, room_id: str, summary: str, closed_ms: int
         conn.close()
 
 
-def _resolve_reframe_mode(root: Path, requested: str | None, *, default_tier: str = "full") -> str:
+def _resolve_reframe_mode(root: Path, requested: str | None) -> str:
+    """Preserve explicit settings. Room topic, phrasing and round number never select a method."""
     req = (requested or "auto").strip().lower()
+    try:
+        if (_load_program(root).get("reframePolicy") or {}).get("enabled") is False:
+            return "skip"
+    except (AttributeError, ValueError, OSError):
+        pass
     if req in ("full", "light", "skip"):
         return req
     try:
-        prog = _load_program(root)
-        rp = prog.get("reframePolicy")
-        if isinstance(rp, dict) and rp.get("enabled") is False:
-            return "skip"
-    except Exception:
-        pass
-    return default_tier
+        hooks = _room_hooks(root)
+        modes = [h.split(":", 1)[1] for h in hooks if h.startswith("byte-reframe:")]
+        return modes[-1] if modes else "skip"
+    except (ImportError, ValueError, OSError):
+        return "adaptive"
+
+
+def _room_hooks(root: Path, slot: str = "seminar_open") -> list[str]:
+    import sys
+    rf_scripts = Path(__file__).resolve().parents[2] / "byte-reframe" / "scripts"
+    if rf_scripts.is_dir() and str(rf_scripts) not in sys.path:
+        sys.path.insert(0, str(rf_scripts))
+    import skill_hooks
+    return skill_hooks.resolve_hooks(root)["hooks"].get(slot, [])
 
 
 def _resolve_attached_skills(root: Path, slot: str = "seminar_open") -> list[str]:
-    import sys
-
-    rf_scripts = Path(__file__).resolve().parents[2] / "byte-reframe" / "scripts"
     try:
-        if rf_scripts.is_dir() and str(rf_scripts) not in sys.path:
-            sys.path.insert(0, str(rf_scripts))
-        import skill_hooks  # noqa: E402
-
-        res = skill_hooks.resolve_hooks(root)
-        return [s for s in (res.get("overlays") or {}).get(slot, []) if s]
-    except Exception:
+        return [s for s in _room_hooks(root, slot) if not s.startswith("byte-reframe:")]
+    except (ImportError, ValueError, OSError):
         return []
 
 
@@ -260,12 +258,15 @@ def _attach_reframe_prompt(
 ) -> str:
     clean = text.strip()
     skills_tag = f" | 挂载领域技能: {', '.join(attached_skills)}" if attached_skills else ""
+    if mode == "adaptive":
+        suffix = f"\n\n[Reframe:adaptive{skills_tag}] 结合当前目标、约束和已有证据，自主取舍或组合方法。只报告有用的判断与检验。"
+        return clean + suffix if len(clean) + len(suffix) <= 3000 else clean[:3000]
     if mode not in ("full", "light"):
         if not skills_tag:
             return clean[:3000]
         suffix = f"\n\n[挂载领域技能: {', '.join(attached_skills or [])}]"
         return (clean + suffix) if len(clean) + len(suffix) <= 3000 else clean[:3000]
-    if re.search(r"(reframe|反迎合|mece|自主抉择|证伪|external judge)", clean, re.I):
+    if f"[Reframe:{mode}" in clean:
         if attached_skills and "挂载领域技能" not in clean:
             suffix = f"\n\n[挂载领域技能: {', '.join(attached_skills)}]"
             if len(clean) + len(suffix) <= 3000:
@@ -285,7 +286,7 @@ def _record_seminar_decision(root: Path, record: dict[str, Any], clean_summary: 
     ledger = root / ".byte-os" / "decisions.tsv"
     if not ledger.is_file():
         return False
-    mode = str(record.get("reframeMode") or "full")
+    mode = str(record.get("reframeMode") or "adaptive")
     room_id = str(record.get("roomId") or "seminar")
     title = str(record.get("title") or room_id)
     evidence = f".byte-os/seminars/{room_id}.json"
@@ -355,7 +356,7 @@ def open_seminar(
 
     room_id = str(uuid.uuid4())
     created_ms = _now_ms()
-    reframe_mode = _resolve_reframe_mode(root, reframe, default_tier="full")
+    reframe_mode = _resolve_reframe_mode(root, reframe)
     attached_skills = _resolve_attached_skills(root, "seminar_open")
     clean_title = title.strip()[:96]
     clean_opening = _attach_reframe_prompt(
@@ -604,8 +605,9 @@ def _recent_lane_events(
     return out
 
 
-def evaluate_triggers(root: Path, max_age_hours: float = 12.0, since_ts: float = 0.0) -> dict[str, Any]:
-    """Zero-token event-driven detector for autonomous seminar triggers (never clock-based)."""
+def evaluate_triggers(root: Path, max_age_hours: float = 12.0, since_ts: float = 0.0, *,
+                      include_hints: bool = False) -> dict[str, Any]:
+    """Separate structured requests and activity from unverified textual hints."""
     roster = build_roster(root)
     prog = roster["program"]
     index = _load_index(root)
@@ -639,7 +641,7 @@ def evaluate_triggers(root: Path, max_age_hours: float = 12.0, since_ts: float =
     for ev in events:
         if ev["path"] in covered_sources:
             continue
-        m = re.search(r"(?:SEMINAR_REQUEST\s*[:：]\s*(.+)|needs_seminar\s*:\s*true)", ev["head"], re.IGNORECASE)
+        m = re.search(r"^[ \t]*(?:SEMINAR_REQUEST[ \t]*[:：][ \t]*(.+)|needs_seminar[ \t]*:[ \t]*true[ \t]*$)", ev["head"], re.I | re.M)
         if m:
             key = f"explicit:{ev['id']}"
             if key not in handled_keys:
@@ -652,80 +654,6 @@ def evaluate_triggers(root: Path, max_age_hours: float = 12.0, since_ts: float =
                     "initiator": ev["lane"],
                     "recommendedMembers": _pick_members(["lead", ev["lane"]]),
                     "reason": f"{ev['lane']} 在 {ev['id']} 中主动请求召开研讨",
-                })
-
-    # 2. Statistical/method decision pivot in editor reviews (二选一 / 撤回保证 / 换向 / 立项)
-    pivot_re = re.compile(r"(二选一|撤回.*保证|否决|换向|改道|收窄为开发描述|HOLD.*两件事|最短复签路径)")
-    for ev in events:
-        if ev["lane"] != "editor" or ev["path"] in covered_sources:
-            continue
-        if pivot_re.search(ev["head"]):
-            key = f"pivot:{ev['id']}"
-            if key not in handled_keys:
-                is_t3 = bool(re.search(r"(课题\s*3|-t3-|v10\.0|stage0)", ev["head"] + " " + ev["id"], re.IGNORECASE))
-                is_t1 = bool(re.search(r"(课题\s*1|-t1-|v20\.0|state|scgpt)", ev["head"] + " " + ev["id"], re.IGNORECASE))
-                cands = ["lead", "editor"]
-                if is_t3:
-                    cands.extend(["t3", "t8", "thinker8"])
-                if is_t1:
-                    cands.extend(["ag", "t7", "thinker7"])
-                first_line = ev["head"].splitlines()[0].lstrip("# ").strip() if ev["head"] else ev["id"]
-                triggers.append({
-                    "kind": "decision_pivot",
-                    "dedupeKey": key,
-                    "title": f"拐点研讨 · {first_line[:68]}",
-                    "sourceEvent": ev["path"],
-                    "initiator": "lead",
-                    "recommendedMembers": _pick_members(cands),
-                    "reason": f"独立编辑 {ev['id']} 出现统计/方法边界重大拐点，需相关主力与搭档对齐路线",
-                })
-
-    # 3. Repeated HOLD on same topic (>= 2 recent editor HOLDs on same track)
-    topic_holds: dict[str, list[dict[str, Any]]] = {"t1": [], "t3": []}
-    for ev in events:
-        if ev["lane"] != "editor" or ev["path"] in covered_sources:
-            continue
-        if "HOLD" in ev["head"]:
-            if re.search(r"(课题\s*3|-t3-)", ev["head"] + " " + ev["id"], re.IGNORECASE):
-                topic_holds["t3"].append(ev)
-            elif re.search(r"(课题\s*1|-t1-)", ev["head"] + " " + ev["id"], re.IGNORECASE):
-                topic_holds["t1"].append(ev)
-    for tk, holds in topic_holds.items():
-        if len(holds) >= 2:
-            latest_pair = sorted([h["id"] for h in holds[:2]])
-            key = f"repeated_hold:{tk}:{latest_pair[-1]}"
-            if key not in handled_keys:
-                cands = ["lead", "editor"] + (["ag", "t7", "thinker7"] if tk == "t1" else ["t3", "t8", "thinker8"])
-                triggers.append({
-                    "kind": "repeated_hold",
-                    "dedupeKey": key,
-                    "title": f"{'课题 1' if tk == 't1' else '课题 3'} 连续 HOLD 根因会诊 ({latest_pair[-1][:16]})",
-                    "sourceEvent": holds[0]["path"],
-                    "initiator": "lead",
-                    "recommendedMembers": _pick_members(cands),
-                    "reason": f"近期连续 {len(holds)} 轮审稿仍为 HOLD（最新 {holds[0]['id']}），触发双主力交叉会诊",
-                })
-
-    # 4. Major sealed execution milestone (SEALED / 首折 / 封存)
-    for ev in events:
-        if ev["lane"] == "editor" or ev["path"] in covered_sources:
-            continue
-        if re.search(r"(SEALED_FIRST_FOLD|首折.*封存|全绿完训封存|里程碑封存)", ev["head"]):
-            key = f"milestone:{ev['id']}"
-            if key not in handled_keys:
-                cands = ["lead", ev["lane"], "editor"]
-                if ev["lane"] in ("t7", "thinker7", "ag"):
-                    cands.extend(["ag", "t7", "thinker7"])
-                elif ev["lane"] in ("t8", "thinker8", "t3"):
-                    cands.extend(["t3", "t8", "thinker8"])
-                triggers.append({
-                    "kind": "milestone_handoff",
-                    "dedupeKey": key,
-                    "title": f"实卡里程碑协同研讨 · {ev['id']}",
-                    "sourceEvent": ev["path"],
-                    "initiator": ev["lane"],
-                    "recommendedMembers": _pick_members(cands),
-                    "reason": f"{ev['lane']} 完成重大实卡封存 {ev['id']}，触发后续全折/算力与并行线排期对齐",
                 })
 
     active_lanes = sorted({ev["lane"] for ev in events if ev.get("lane") and ev["lane"] != "editor"})
@@ -755,38 +683,39 @@ def evaluate_triggers(root: Path, max_age_hours: float = 12.0, since_ts: float =
                 "sourceEvents": [ev["path"] for ev in events if ev.get("lane") in active_lanes][:4],
                 "suggestedOpening": "各轨道围绕近期事件中的交叉发现、口径对比与反例边界展开高频互评。",
             })
-    # 5. Governance / doc churn without new empirical or build evidence (>= 2 recent worker events)
-    non_editor_events = [ev for ev in events if ev.get("lane") != "editor"]
-    gov_re = re.compile(r"(协调|规则|治理|policy|skill|reframe|governance|handoff|文档|同步)", re.I)
-    emp_re = re.compile(r"(实跑|实测|sha256|loss|mse|accuracy|pytest|benchmark|fold|gpu|metric|实验结果)", re.I)
-    stall_hits = [
-        ev for ev in non_editor_events[:4]
-        if gov_re.search(ev.get("head") or "") and not emp_re.search(ev.get("head") or "")
-    ]
-    if len(stall_hits) >= 2:
-        key = f"stall:{':'.join(sorted(ev['id'] for ev in stall_hits[:2]))}"
-        if key not in handled_keys:
-            triggers.append({
-                "kind": "governance_stall",
-                "trigger": "governance_stall",
-                "dedupeKey": key,
-                "title": "连续治理停滞纠偏研讨（缺新实证/构建产出）",
-                "sourceEvent": stall_hits[0]["path"],
-                "initiator": "lead",
-                "recommendedMembers": _pick_members(["lead", *[ev["lane"] for ev in stall_hits[:2]]]),
-                "reason": f"近期连续 {len(stall_hits)} 条非审稿事件偏治理/文档而无新增实证产出，自动触发 Full Reframe 与自主抉择破局。",
-            })
-
-    for trig in triggers:
-        tkind = trig.get("kind") or ""
-        trig.setdefault(
-            "recommendedReframe",
-            "full" if tkind in ("decision_pivot", "repeated_hold", "governance_stall", "cross_topic_exchange") else "light",
-        )
-        trig.setdefault("autonomousDecision", True)
+    # Historical labels are diagnostics only. They never choose a method or roster.
+    hints = []
+    if include_hints:
+        editor_holds = {}
+        governance = []
+        for ev in events:
+            if ev["path"] in covered_sources:
+                continue
+            head = ev["head"]
+            if ev["lane"] == "editor":
+                if re.search(r"二选一|撤回.*保证|否决|换向|改道|收窄为开发描述|HOLD.*两件事|最短复签路径", head):
+                    hints.append({"kind": "decision_pivot", "sourceEvent": ev["path"]})
+                topic = re.search(r"课题\s*(\d+)|-t(\d+)-", head + " " + ev["id"], re.I)
+                if topic and "HOLD" in head:
+                    editor_holds.setdefault(topic.group(1) or topic.group(2), []).append(ev["path"])
+            elif re.search(r"SEALED_FIRST_FOLD|首折.*封存|全绿完训封存|里程碑封存", head):
+                hints.append({"kind": "milestone_handoff", "sourceEvent": ev["path"]})
+            elif (re.search(r"协调|规则|治理|policy|skill|reframe|governance|handoff|文档|同步", head, re.I)
+                  and not re.search(r"实跑|实测|sha256|loss|mse|accuracy|pytest|benchmark|fold|gpu|metric|实验结果", head, re.I)):
+                governance.append(ev["path"])
+        hints.extend({"kind": "repeated_hold", "sourceEvent": paths[0]}
+                     for paths in editor_holds.values() if len(paths) >= 2)
+        if len(governance) >= 2:
+            hints.append({"kind": "governance_stall", "sourceEvent": governance[0]})
+    if triggers:
+        mode = _resolve_reframe_mode(root, "auto")
+        for trig in triggers:
+            trig["recommendedReframe"] = mode
+            trig["advisoryOnly"] = True
 
     return {
         "ok": True,
+        "unverifiedHints": hints,
         "triggerCount": len(triggers),
         "triggers": triggers,
         "activeSeminars": [r for r in index["rooms"] if not r.get("closed")],
@@ -886,8 +815,7 @@ def dispatch_round(
     else:
         resolved_targets = [resolve_actor(roster, t) for t in targets]
 
-    default_tier = "full" if next_round >= 2 else "light"
-    reframe_mode = _resolve_reframe_mode(root, reframe, default_tier=default_tier)
+    reframe_mode = _resolve_reframe_mode(root, reframe)
     attached_skills = _resolve_attached_skills(root, "seminar_open")
     clean_prompt = _attach_reframe_prompt(
         prompt,
@@ -1041,7 +969,7 @@ def main() -> int:
     root = Path(args.project).resolve()
 
     if args.cmd == "evaluate":
-        out = evaluate_triggers(root, max_age_hours=args.max_age_hours, since_ts=args.since_ts)
+        out = evaluate_triggers(root, max_age_hours=args.max_age_hours, since_ts=args.since_ts, include_hints=True)
     elif args.cmd == "list":
         out = list_seminars(root)
     elif args.cmd == "open":

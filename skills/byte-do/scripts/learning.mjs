@@ -13,6 +13,22 @@ function localJSON(path, limit) {
   }
 }
 
+// Only opaque labels and counts leave this projection. No artifact paths, text or prompts.
+function methodOutcomes(trials = []) {
+  if (!Array.isArray(trials)) throw Error();
+  const groups = new Map();
+  const token = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$/;
+  for (let i = trials.length - 1; i >= 0; i--) {
+    const {case: context, metric, methods, direction, result, tolerance} = trials[i];
+    if (!Number.isFinite(tolerance) || tolerance < 0 || !Array.isArray(methods) || ![context,metric,...methods].every(v => typeof v === 'string' && token.test(v)) ||
+        !['higher','lower'].includes(direction) || !['helped','regressed','unclear'].includes(result)) throw Error();
+    const key = JSON.stringify([context,methods,metric,direction,tolerance]);
+    if (!groups.has(key)) groups.set(key, {case:context,methods,metric,direction,tolerance,helped:0,regressed:0,unclear:0});
+    groups.get(key)[result]++;
+  }
+  return [...groups.values()];
+}
+
 export function learningStatus(root, resolved) {
   const dir = join(root,'.byte-os');
   const token = 'byte-evolve:learn';
@@ -38,7 +54,10 @@ export function learningStatus(root, resolved) {
       if (state === 'review' || state === 'pending') follow.push({key,revision,state});
     }
     const followUp = follow.sort((a,b)=>Number(b.state==='review')-Number(a.state==='review')).slice(0,5);
-    const action = counts.review ? 'review-method-and-check' : counts.pending ? 'test-on-next-relevant-task' : 'reflect-if-useful';
-    return {enabled:true,counts,followUp,action};
+    const methods = methodOutcomes(data.trials);
+    const methodReviews = methods.filter(m => m.regressed > 0).length;
+    const action = counts.review ? 'review-method-and-check' :
+      counts.pending ? 'test-on-next-relevant-task' : methods.length ? 'compare-relevant-outcomes' : 'reflect-if-useful';
+    return {enabled:true,counts,followUp,action,methodOutcomes:methods.slice(0,5),methodCount:methods.length,methodReviews};
   } catch { return {enabled:false,error:'inspect-learning-state'}; }
 }

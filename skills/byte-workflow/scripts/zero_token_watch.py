@@ -163,7 +163,7 @@ def trigger_self_evolve_auto_tick(project_root: Path) -> dict[str, Any] | None:
                 "status": data.get("status"),
                 "learning": data.get("learning"),
                 "proposals": len(data.get("proposals") or []),
-                "reframeRecommended": sig.get("recommendedTier"),
+                "reframeRecommended": ("skip" if sig.get("recommendedTier") == "skip" and sig.get("advisoryOnly") else "adaptive"),
                 "unusedCapabilitiesCount": int(util.get("unusedCount") or 0),
                 "seminarTriggersCount": len(data.get("seminarTriggers") or []),
             }

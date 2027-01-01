@@ -37,17 +37,17 @@ The default target is `~/.agents/skills`. Add another target only for a client t
 
 ## Choose a skill (5 Super-Skills Linked Architecture)
 
-Describe the outcome, constraints, and acceptance criteria. Byte follows **Zoom-Out First** (`Whole-System → Long-Horizon/Open-Closed → Upstream-First → Tactical Execution`), linking 5 Super-Skills via the open-closed [`skillHooks`](skills/byte-reframe/scripts/skill_hooks.py) SPI (with generic `team_compose` and YAML frontmatter `hooks:` auto-discovery):
+Describe the goal and constraints in ordinary language. The active model can choose, combine, invent, change or skip methods as evidence warrants. `byte-reframe:adaptive` replaces automatic tier assignment. Old `--task` text is ignored. `pstack.mjs route` returns a catalog or resolves explicit `--use NAME` selections. [Project hooks](skills/byte-reframe/scripts/skill_hooks.py) preserve explicit formats and opt-outs.
 
 | Start with | When you need |
 | --- | --- |
 | [`byte-do`](skills/byte-do/SKILL.md) | Super router & mode dispatcher (`Plan` / `Brainstorm` / `Research` / `Build` / `Review` / `Status`), surfacing `resolvedSkillHooks`, pre-flight reframing, and the vendored `pstack` method pack. |
-| [`byte-reframe`](skills/byte-reframe/SKILL.md) | Standalone `/byte-reframe` & `Skip / Light / Full` pre-flight: anti-sycophancy premise audit, MECE expansion, 4-question Sharpen, cross-field transfer, and open `skillHooks` registry. |
+| [`byte-reframe`](skills/byte-reframe/SKILL.md) | Optional tools for testing assumptions, generating alternatives and evaluating decisive evidence. |
 | [`byte-bridge`](skills/byte-bridge/SKILL.md) | Cross-chat delivery & autonomous seminar rooms (`seminar_ctl.py` attaches Reframe/overlay skills and logs closed seminar decisions to `.byte-os/decisions.tsv`). |
 | [`byte-workflow`](skills/byte-workflow/SKILL.md) | Reusable workflows, detached run recovery, zero-token watching (`zero_token_watch.py`), GPU/Colab compute pools, and the 7-col decision ledger (`decision_log.py`). |
-| [`byte-evolve`](skills/byte-evolve/SKILL.md) | Zero-cron event-driven self-evolution: multi-harness user expectation audits, governance-stall detection, unused capability / unmounted-hook checks, and rule sinking. |
+| [`byte-evolve`](skills/byte-evolve/SKILL.md) | Local comparisons, follow-up evidence, cross-client reviews, impact and skill linkage checks. |
 
-[Task learning](skills/byte-evolve/references/learning.md) follows the outcome, method, affected consumers and later transfer. Use `learning.py status` for local follow-up and `impact.py` for likely consumers. Short tasks require no report.
+[Task learning](skills/byte-evolve/references/learning.md) uses local measured comparisons and later checks. To enable the default beyond explicit calls on your own clients, run `python3 -B scripts/learning_defaults.py install codex antigravity claude` after installing skills. Select only the clients you use. `check` verifies the block and `remove` reverses it. Ordinary tasks need no receipts. No training or new background service is involved.
 
 In a team, the lead assigns scoped work, workers return verifiable artifacts, and technical choices inside authorized boundaries converge autonomously via prototypes or 1-round seminars. [Multi-agent thinking guide](skills/byte-bridge/references/multi-agent-thinking.md) · [Workflow format and commands](skills/byte-workflow/references/format.md)
 

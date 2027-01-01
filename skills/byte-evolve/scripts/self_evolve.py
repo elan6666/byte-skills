@@ -197,8 +197,9 @@ def _mine_evolution_proposals(
             proposals.append({
                 "id": f"encode-{pid}",
                 "kind": "encode_recurring_failure",
-                "severity": "P1" if len(hits) >= 3 else "info",
-                "title": f"高频踩坑待固化为代码门禁：{title}（近 7 天命中 {len(hits)} 次）",
+                "severity": "info",
+                "advisoryOnly": True,
+                "title": f"待核对的重复记录，需实证确认后才能改规则：{title}（近 7 天命中 {len(hits)} 次）",
                 "evidenceCount": len(hits),
                 "evidence": hits[:6],
                 "suggestedAction": suggestion,
@@ -233,34 +234,22 @@ def _evaluate_seminar_triggers(root_real: Path) -> list[dict[str, Any]]:
     return []
 
 
+def _selection_signal(prog: dict[str, Any]) -> dict[str, Any]:
+    policy = prog.get("reframePolicy")
+    disabled = isinstance(policy, dict) and policy.get("enabled") is False
+    return {"recommendedTier": "skip" if disabled else "adaptive", "advisoryOnly": True}
+
+
 def _evaluate_reframe_and_linkage(
     root_real: Path,
-    recent_events: list[dict[str, Any]],
     seminar_triggers: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
-    """Compute cross-skill Reframe trigger signal and detect unused Byte capabilities ('死链审计')."""
+    """Expose operational observations. Only the host can interpret the current task."""
     prog = _load_program(root_real)
-    gov_re = re.compile(r"(协调|规则|治理|policy|skill|reframe|governance|handoff|文档|同步)", re.I)
-    emp_re = re.compile(r"(实跑|实测|sha256|loss|mse|accuracy|pytest|benchmark|fold|gpu|metric|实验结果)", re.I)
-
-    non_editor = [ev for ev in recent_events if ev.get("lane") != "editor"]
-    stall_events = [
-        ev["path"] for ev in non_editor[:4]
-        if gov_re.search(ev.get("text") or "") and not emp_re.search(ev.get("text") or "")
-    ]
-    reasons: list[str] = []
-    if len(stall_events) >= 2:
-        reasons.append("governance_stall_without_new_empirical")
-    for trig in seminar_triggers:
-        if trig.get("recommendedReframe") == "full" or trig.get("kind") in (
-            "decision_pivot", "repeated_hold", "governance_stall", "cross_topic_exchange"
-        ):
-            reasons.append(f"seminar_trigger:{trig.get('kind')}")
-
+    reasons = sorted({str(t.get("kind")) for t in seminar_triggers if t.get("kind")})
     sem_dir = root_real / ".byte-os" / "seminars"
     idx_data = audit_docs.safe_read_json(sem_dir / "index.json") or {}
     open_rooms = [r for r in (idx_data.get("rooms") or []) if isinstance(r, dict) and not r.get("closed")]
-    rooms_missing_reframe: list[str] = []
     stale_open_seminars: list[str] = []
     now_ts = utc_now().timestamp()
     for r in open_rooms:
@@ -268,8 +257,6 @@ def _evaluate_reframe_and_linkage(
         if not rid:
             continue
         rec = audit_docs.safe_read_json(sem_dir / f"{rid}.json") or {}
-        if not rec.get("reframeMode"):
-            rooms_missing_reframe.append(rid[:8])
         created = parse_iso(rec.get("createdAt") or r.get("createdAt"))
         if created is not None and (now_ts - created.timestamp()) >= 12 * 3600.0:
             stale_open_seminars.append(rid[:8])
@@ -287,13 +274,6 @@ def _evaluate_reframe_and_linkage(
     open_feedback_count = 0
     if ledger.is_file():
         configured.append("decisions_ledger")
-        txt = ledger.read_text(encoding="utf-8", errors="replace")
-        lines = [ln for ln in txt.splitlines()[1:] if ln.strip()]
-        if "reframePolicy" in configured and lines and "[reframe:" not in "\n".join(lines[-8:]):
-            unused.append({
-                "id": "reframe_not_logged_in_decisions",
-                "detail": "项目已启用 reframePolicy，但最近决策账本无 [reframe:*] 留痕。",
-            })
         try:
             wf_scripts = _SCRIPT_DIR.parent.parent / "byte-workflow" / "scripts"
             if wf_scripts.is_dir() and str(wf_scripts) not in sys.path:
@@ -309,11 +289,6 @@ def _evaluate_reframe_and_linkage(
             "detail": "已配置 autonomousDecisionPolicy，但缺少 .byte-os/decisions.tsv 自主决策账本。",
         })
 
-    if rooms_missing_reframe and "reframePolicy" in configured:
-        unused.append({
-            "id": "open_seminar_missing_reframe_mode",
-            "detail": f"活跃研讨间 {', '.join(rooms_missing_reframe)} 未标注 reframeMode，可能未按 Reframe 开场。",
-        })
     if stale_open_seminars:
         unused.append({
             "id": "stale_open_seminar_unclosed",
@@ -350,24 +325,7 @@ def _evaluate_reframe_and_linkage(
     except Exception:
         pass
 
-    if reasons:
-        recommended_tier = "full"
-    elif open_rooms or unused:
-        recommended_tier = "light"
-    else:
-        recommended_tier = "skip"
-
     linkage_proposals: list[dict[str, Any]] = []
-    if len(stall_events) >= 2:
-        linkage_proposals.append({
-            "id": "reframe-trigger-governance-stall",
-            "kind": "reframe_trigger",
-            "severity": "P1",
-            "title": f"检测到连续 {len(stall_events)} 条治理/文档产出而无新实证，建议 Full Reframe 破局",
-            "evidenceCount": len(stall_events),
-            "evidence": stall_events[:4],
-            "suggestedAction": "运行 reframe_check.py --recommend 或开一轮 Full Reframe 研讨自主收敛到最小可证伪执行波次。",
-        })
     for u in unused:
         linkage_proposals.append({
             "id": f"unused-{u['id']}",
@@ -379,11 +337,7 @@ def _evaluate_reframe_and_linkage(
             "suggestedAction": u["detail"],
         })
 
-    reframe_signal = {
-        "recommendedTier": recommended_tier,
-        "reasons": reasons or ([f"tier:{recommended_tier}"] if recommended_tier != "skip" else []),
-        "stallCount": len(stall_events),
-    }
+    reframe_signal = {**_selection_signal(prog), "reasons": reasons}
     feature_util = {
         "configuredCapabilities": configured,
         "unusedCount": len(unused),
@@ -452,6 +406,7 @@ def cmd_pulse(
                 "due": False,
                 "status": "not_due",
                 "learning": lesson,
+                "reframeSignal": _selection_signal(_load_program(root_real)),
                 "project": str(root_real),
                 "lastPulseAt": prev.get("lastPulseAt"),
                 "ageDays": round(age_days, 3),
@@ -537,7 +492,7 @@ def cmd_pulse(
         })
     seminar_triggers = _evaluate_seminar_triggers(root_real)
     reframe_signal, feature_util, linkage_proposals = _evaluate_reframe_and_linkage(
-        root_real, recent_events, seminar_triggers
+        root_real, seminar_triggers
     )
     proposals.extend(linkage_proposals)
     regressions = lesson.get("counts", {}).get("review", 0)
@@ -560,7 +515,7 @@ def cmd_pulse(
         actions.append(f"[自进化提案] {prop['title']}")
     for trig in seminar_triggers[:3]:
         kind = trig.get("kind") or trig.get("trigger") or "autonomous"
-        actions.append(f"[自主研讨触发] {trig['title']} ({kind})")
+        actions.append(f"[待核实研讨线索] {trig['title']} ({kind})")
 
     fast_res = fast_router.scan_project(root_real, write_attention=False)
     wd_res = watchdog.check_project(root_real, write_attention=False)
@@ -568,8 +523,9 @@ def cmd_pulse(
         {
             "id": f"seminar:{t['dedupeKey']}",
             "source": "self_evolve",
-            "severity": "P1" if (t.get("kind") or t.get("trigger")) in ("repeated_hold", "decision_pivot") else "info",
+            "severity": "info",
             "kind": "autonomous_seminar_trigger",
+            "advisoryOnly": True,
             "title": t["title"],
             "detail": t.get("reason") or t.get("suggestedOpening") or "",
             "suggestRoom": {

@@ -86,12 +86,21 @@ def test_manifest_files_license_and_exclusions() -> None:
         ("围绕一个指标持续爬坡优化", "playbook-hillclimb"),
     ],
 )
-def test_pstack_route_matches(query: str, expected: str) -> None:
-    res = run_node("route", query)
-    assert res.returncode == 0, res.stderr
-    data = json.loads(res.stdout)
-    assert data["matches"], f"Expected match for {query!r}"
-    assert data["matches"][0]["name"] == expected
+def test_pstack_route_delegates_selection(query: str, expected: str) -> None:
+    data = json.loads(run_node("route", query).stdout)
+    assert data == json.loads(run_node("route").stdout)
+    assert data["decisionOwner"] == "model" and data["matches"] == []
+    assert expected in {e["name"] for e in data["catalog"]}
+    assert all("triggers" not in e for e in data["catalog"])
+
+
+def test_pstack_explicit_combination_and_unknown() -> None:
+    names = ["benchmark-checklist", "how", "interrogate", "ketchup", "playbook-hillclimb"]
+    args = [arg for name in [*names, names[0]] for arg in ("--use", name)]
+    data = json.loads(run_node("route", *args).stdout)
+    assert [m["name"] for m in data["matches"]] == names
+    assert all((ROOT / m["file"]).is_file() for m in data["matches"])
+    assert run_node("route", "--use", "missing").returncode != 0
 
 
 def test_pstack_route_unmatched_and_path() -> None:

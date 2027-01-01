@@ -162,10 +162,10 @@ export function readProgramConfig(root) {
 }
 
 const DEFAULT_SKILL_HOOKS = {
-  team_compose: ['byte-reframe:light', 'byte-bridge:team'],
-  pre_analysis: ['byte-reframe:light'],
-  seminar_open: ['byte-reframe:full'],
-  pre_handoff: ['byte-reframe:light'],
+  team_compose: ['byte-reframe:adaptive', 'byte-bridge:team'],
+  pre_analysis: ['byte-reframe:adaptive'],
+  seminar_open: ['byte-reframe:adaptive'],
+  pre_handoff: ['byte-reframe:adaptive'],
   pre_review: [],
   post_decision: ['decision-log', 'self-evolve'],
   post_task: ['byte-evolve:learn'],
@@ -239,6 +239,9 @@ function resolveSkillHooks(root, raw) {
       ? src.disabled.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim())
       : [],
   );
+  if (raw?.reframePolicy?.enabled === false) {
+    for (const name of ['adaptive','full','light']) disabledSet.add('byte-reframe:' + name);
+  }
   const autoDiscovered = scanFrontmatterHooks(root);
   const overlaySlots = Object.keys(src).filter(k => k && k !== 'disableDefault' && k !== 'disabled');
   const allSlots = [...new Set([...Object.keys(DEFAULT_SKILL_HOOKS), ...Object.keys(autoDiscovered), ...overlaySlots])];
@@ -249,8 +252,12 @@ function resolveSkillHooks(root, raw) {
     const extra = Array.isArray(src[slot])
       ? src[slot].filter(x => typeof x === 'string' && x.trim()).map(x => x.trim())
       : (typeof src[slot] === 'string' && src[slot].trim() ? [src[slot].trim()] : []);
+    const legacy = slot === 'seminar_open' ? 'full' : 'light';
+    const override = disabledSet.has('byte-reframe:' + legacy) ||
+      extra.some(t => t.startsWith('byte-reframe:') && !disabledSet.has(t));
+    const defaults = override ? base.filter(t => t !== 'byte-reframe:adaptive') : base;
     const seen = new Set();
-    resolved[slot] = [...base, ...autoItems, ...extra].filter(x => {
+    resolved[slot] = [...defaults, ...autoItems, ...extra].filter(x => {
       if (disabledSet.has(x) || seen.has(x)) return false;
       seen.add(x);
       return true;
@@ -412,7 +419,7 @@ export function programHints(root,session) {
     lanes:own.map(({id,claim,dir,current,handoff,events,task})=>({id,claim,dir,handoff,current,task,
       pending:events.filter(e=>e.state!=='handled').map(e=>({path:e.path,state:e.state}))}))};
 }
-function maybeRunSelfEvolveAutoTick(root) {
+function maybeRunSelfEvolveAutoTick(root, reframeEnabled) {
   try {
     const stateFile = join(root, '.byte-os', 'evolve-state.json');
     let prev = null;
@@ -434,26 +441,24 @@ function maybeRunSelfEvolveAutoTick(root) {
       });
       const parsed = JSON.parse(out);
       const cached = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : prev;
-      const sig = parsed?.reframeSignal || cached?.reframeSignal || null;
       const util = parsed?.featureUtilization || cached?.featureUtilization || null;
       return {
         due: Boolean(parsed?.due),
         status: parsed?.status || 'ok',
         proposalsCount: parsed?.encodingHealth?.proposalsCount ?? cached?.proposalsCount ?? 0,
         gapCount: parsed?.expectationAudit?.gapCount ?? 0,
-        reframeRecommended: sig?.recommendedTier || null,
+        reframeRecommended: reframeEnabled ? 'adaptive' : 'skip',
         unusedCapabilitiesCount: util?.unusedCount ?? 0,
         seminarTriggersCount: cached?.seminarTriggersCount ?? 0,
       };
     }
-    const sig = prev?.reframeSignal || null;
     const util = prev?.featureUtilization || null;
     return {
       due: false,
       status: 'cached_fresh',
       ageHours: Number(ageHours.toFixed(2)),
       proposalsCount: prev?.proposalsCount ?? 0,
-      reframeRecommended: sig?.recommendedTier || null,
+      reframeRecommended: reframeEnabled ? 'adaptive' : 'skip',
       unusedCapabilitiesCount: util?.unusedCount ?? 0,
       seminarTriggersCount: prev?.seminarTriggersCount ?? 0,
     };
@@ -474,7 +479,7 @@ if(import.meta.main){
       action==='emit'?emitEvent(root,v):
       action==='wait'?await waitProgram(root):action==='ack'?acknowledge(root,v):readProgram(root);
     if (action === 'status' && result && typeof result === 'object') {
-      const se = maybeRunSelfEvolveAutoTick(root);
+      const se = maybeRunSelfEvolveAutoTick(root, result.reframePolicy?.enabled !== false);
       if (se) result.selfEvolve = se;
     }
     console.log(JSON.stringify(result));

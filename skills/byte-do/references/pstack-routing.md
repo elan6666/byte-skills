@@ -5,8 +5,11 @@
 ## 快速命令
 
 ```bash
-# 按任务文本自动推荐前 3 个最匹配条目（不联网）
-node "$HOME/.agents/skills/byte-do/scripts/pstack.mjs" route "<任务描述>"
+# 查看方法目录。由当前模型依据目标、约束和证据选用，也可以不用。
+node "$HOME/.agents/skills/byte-do/scripts/pstack.mjs" route
+
+# 仅定位模型已经选定的条目，可跨类别组合
+node "$HOME/.agents/skills/byte-do/scripts/pstack.mjs" route --use sharpen --use benchmark-checklist
 
 # 按 byte-do 模式列出可用条目
 node "$HOME/.agents/skills/byte-do/scripts/pstack.mjs" list --mode research
@@ -21,17 +24,17 @@ node "$HOME/.agents/skills/byte-do/scripts/pstack.mjs" verify
 node "$HOME/.agents/skills/byte-do/scripts/pstack.mjs" check-update
 ```
 
-## 按 Byte 模式路由
+## 按用途浏览可选方法
 
 | Byte 模式 | 优先读取的 pstack 条目 | 适用时机 |
 | --- | --- | --- |
-| **Plan（规划）** | `poteto-mode`、`architect`、`figure-it-out`、`playbook-multi-phase-plan`、`playbook-autonomous-run` | 选定 playbook 并把步骤原样抄进 `update_steps`/`update_plan` 与 `todo.mjs`；先定核心接口与可验证单元 |
-| **Brainstorm（头脑风暴）** | `sharpen`、`reframe`、`arena`、`playbook-prototype`、`principle-exhaust-the-design-space` | 把模糊想法用专业术语重写、做深问题、或并行出 2–3 套竞争方案 |
-| **Research（研究）** | `principle-explain-the-number`、`benchmark-checklist`、`principle-attack-the-premise`、`playbook-hillclimb`、`playbook-perf-issue`、`playbook-runtime-forensics`、`playbook-investigation` | 核查任何性能/实验数字、两次同前提修复失败后检验前提、单指标循环爬坡 |
+| **Plan（规划）** | `poteto-mode`、`architect`、`figure-it-out`、`playbook-multi-phase-plan`、`playbook-autonomous-run` | 识别关键接口与验证方法，按需调整步骤 |
+| **Brainstorm（头脑风暴）** | `sharpen`、`reframe`、`arena`、`playbook-prototype`、`principle-exhaust-the-design-space` | 重新定义问题、比较机制、检验反例 |
+| **Research（研究）** | `principle-explain-the-number`、`benchmark-checklist`、`principle-attack-the-premise`、`playbook-hillclimb`、`playbook-perf-issue`、`playbook-runtime-forensics`、`playbook-investigation` | 核查测量、检验前提、比较真实收益 |
 | **Build（实现）** | `playbook-feature`、`playbook-bug-fix`、`playbook-refactoring`、`tdd`、`blast-radius`、`principle-prove-it-works`、`create-verification-skill`、`maintain-verification-skill`、`typescript-best-practices` | 按数据结构实现、复现修根因、查 diff 之外的影响面、实跑证明有效 |
 | **Review（审查）** | `interrogate`、`arena`、`swarm`、`unslop`、`technical-writing`、`principle-minimize-reader-load` | 只保留实跑证明成立的缺陷、并行审查汇总、去 AI 腔与文档规范检查 |
 | **Status / 理解（状态与问答）** | `ketchup`、`how`、`why`、`teach`、`bro`、`playbook-session-pickup`、`playbook-pause-safely` | 汇报“自上次消息以来改了什么 + 待拍板清单”；解释代码怎么运作/为什么这么设计/说人话 |
-| **Evolve（自进化）** | `correct`、`reflect`、`no-prose`、`playbook-authoring-a-skill`、`playbook-eval`、`principle-encode-lessons-in-structure` | 重复错误按 架构→类型→lint→测试→文档 下沉固化；技能改动做盲测评估 |
+| **Evolve（自进化）** | `correct`、`reflect`、`no-prose`、`playbook-authoring-a-skill`、`playbook-eval`、`principle-encode-lessons-in-structure` | 根据证据修订方法，验证迁移和副作用 |
 
 ## 优先级与边界
 

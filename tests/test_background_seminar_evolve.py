@@ -160,12 +160,12 @@ class TestAutonomousSeminarAndSelfEvolve(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            ev = seminar_ctl.evaluate_triggers(root)
+            ev = seminar_ctl.evaluate_triggers(root, include_hints=True)
             kinds = {t["kind"] for t in ev["triggers"]}
-            self.assertIn("decision_pivot", kinds)
-            self.assertIn("repeated_hold", kinds)
-            self.assertIn("explicit_request", kinds)
-            self.assertIn("milestone_handoff", kinds)
+            self.assertEqual(kinds, {"explicit_request"})
+            hints = {t["kind"] for t in ev["unverifiedHints"]}
+            self.assertEqual(hints, {"decision_pivot", "repeated_hold", "milestone_handoff"})
+            self.assertTrue(all(t["advisoryOnly"] for t in ev["triggers"]))
 
             opened = seminar_ctl.open_seminar(
                 root,

@@ -1,4 +1,4 @@
-Only for an actionable follow-up in an enabled Workbench, reuse or establish [entry registration](../byte-do/SKILL.md#activate-the-project-at-entry).
+Only for an actionable follow-up in an enabled Workbench, reuse or establish [entry registration](../../SKILL.md#1-entry--shared-state).
 Keep a discussion-only or read-only request within its requested scope.
 
 # Byte Brainstorm
@@ -10,8 +10,8 @@ to the objective explicit and leave that choice with the user.
 
 Compare credible alternatives on the same criteria. Explain what could transfer,
 what could fail and what evidence would change the ranking. Use [primary
-research](../byte-research/SKILL.md) when it matters. Separate observations,
-inferences and hypotheses. Choose whether [another perspective](references/multi-agent-thinking.md)
+research](research.md) when it matters. Separate observations,
+inferences and hypotheses. Choose whether [another perspective](../multi-agent-thinking.md)
 would expose a missing alternative or counterexample.
 Use disagreements to find a test that distinguishes the alternatives.
 

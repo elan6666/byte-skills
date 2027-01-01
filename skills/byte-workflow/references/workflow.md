@@ -7,12 +7,12 @@ evidence rules below preserve engine authority; direct chat-message examples
 from historical Relay workflows are not the current procedure. A handoff already
 in flight keeps only its recorded original route until a safe boundary.
 
-This is the detailed workflow for `$byte-design-supervise`, with `$byte-relay`
+This is the detailed workflow for `$byte-workflow`, with `$byte-bridge`
 handling session identity, ownership, and handoffs.
 
 Respect the selected execution mode. Do not layer a Goal or model timer on Persistent.
 The main chat owns design, core code, short tests, launch, scientific decisions,
-and final acceptance. Consider [same-chat delegation](../../byte-do/SKILL.md#same-chat-delegation)
+and final acceptance. Consider [same-chat delegation](../../byte-do/SKILL.md#3-delegation--cross-app-boundaries)
 for an authorized independent test or diagnosis. The main chat retains ownership of that
 work. An independent supervisor chat owns the observation and bounded repairs
 recorded in its authorized handoff.
@@ -35,7 +35,7 @@ reassessing the route.
 
 1. Define the overall deliverable, remaining stages, per-run acceptance, and
    stop conditions in the project's existing workflow state. Use
-   [byte-relay](../../byte-relay/SKILL.md) for exact session registration, owner
+   [byte-bridge](../../byte-bridge/SKILL.md) for exact session registration, owner
    gates, receipts, and append-only handoffs. Preflight the return route too:
    how will an idle main chat be woken after handback, and how will actual
    acknowledgement be observed? If this cannot be tested, disclose before
@@ -107,8 +107,8 @@ the adapter unless a live test proves it works in that environment. If no
 adapter is verified, retain the event in an inbox. Report a periodic
 fallback only if separately authorized and verified. Otherwise disclose
 the coverage gap. Use
-[event bridge details](../../byte-relay/references/codex-event-bridge.md) when wiring or testing
-this boundary. The bundled [run-event helper](../../byte-relay/scripts/run_event.py) writes
+[event bridge details](../../byte-bridge/references/codex-event-bridge.md) when wiring or testing
+this boundary. The bundled [run-event helper](../../byte-bridge/scripts/run_event.py) writes
 durable terminal events and calls an explicitly configured notifier once; it
 does not itself know how to wake Codex.
 

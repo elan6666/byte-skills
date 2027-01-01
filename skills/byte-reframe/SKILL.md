@@ -1,35 +1,18 @@
 ---
 name: byte-reframe
-description: Unanchored problem reframing, anti-sycophancy premise checks, MECE dimension expansion, task sharpening, and verified cross-field terminology mapping.
+description: Help the current model test assumptions, generate alternatives and find decisive evidence when that would improve the user's outcome.
 ---
 
-# Byte Reframe · Unanchored Reframing & Sharpen
+# Byte Reframe
 
-Standalone entry for `/byte-reframe` and the cross-domain pre-flight engine linked across `byte-do`, `byte-bridge` seminars, `byte-workflow` watchers/logs, and `byte-evolve` stall & dead-link audits. Break anchoring bias on user-supplied categories (`A`, `B`), challenge flawed premises, expand into a MECE taxonomy, sharpen deeper rather than bigger, and settle authorized choices autonomously.
+Use the actual situation to judge which approaches could change the outcome. Select, combine, invent or drop methods as evidence changes. A direct answer is often enough. No slash command, keyword, tier or checklist is required. Preserve hard user and project constraints.
 
-When a result exposes a hidden assumption or a better approach, trace which upstream rule, downstream users and checks should change. Test a boundary case before promoting it. Revisit the check itself if the issue returns. See [task learning](../byte-evolve/references/learning.md).
+[Methods and examples](references/unanchored-reframe.md) cover premise checks, first principles, alternatives, independent evidence, system impact and cross-domain transfer. [Prompt patterns](references/prompt-patterns.md) offer optional starting points. For work others will read, consider [reader context](references/reader-context.md). Report relevant conclusions, evidence and limits, without internal deliberations.
 
-## 1. Cross-Scenario Depth Tiers & Autonomous Decision Rule
+On matching work, consider prior outcomes of the whole combination. Compare the result against a credible alternative and check regressions. Fix the method or retire it within scope. See [task learning](../byte-evolve/references/learning.md).
 
-Follow [unanchored-reframe](references/unanchored-reframe.md) across any domain (research, software architecture, product, operations/strategy, debugging):
+## Optional tools
 
-| Tier | Auto-Trigger | Required Steps |
-| --- | --- | --- |
-| **Full** | New launch, seminar opening, pivot, `>= 2` governance-only rounds without new empirical/build evidence, `/byte-reframe` | 1. Premise Audit · 2. MECE Delta · 3. Sharpen 4 Questions · 4. Verified Terms & Analogy Failure Boundaries |
-| **Light** | Complex diagnosis, bottleneck audit, pre-handoff major spec/brief, peer review | 1. Premise Audit · 2. MECE Dimensions · 3. Independent External Judge |
-| **Skip** | Single-fact lookup, mechanical typo/lint fix, locked batch run | Execute directly without ceremony |
-
-- **Autonomous Decisions**: Within existing authorization boundaries, converge via cheap prototypes or a 1-round `seminar_ctl.py` session and record via `decision_log.py --reframe <tier> --decided-by autonomous|seminar` instead of blocking on user confirmation.
-
-For explanations, reports, interfaces and handoffs, check [reader context](references/reader-context.md). Read forward without relying on facts introduced later.
-
-## 2. Verification & Linkage CLI
-
-| Need | Reference / Script |
-| --- | --- |
-| Auto-recommend tier (`skip`/`light`/`full`) | `python3 -B "$HOME/.agents/skills/byte-reframe/scripts/reframe_check.py" --recommend --project . --task "<task>" --json` |
-| Deep reframing patterns | [prompt-patterns](references/prompt-patterns.md) |
-| Completeness self-check | `python3 -B "$HOME/.agents/skills/byte-reframe/scripts/reframe_check.py" --check-file <report.md> --mode full` |
-
-- Repo checkout path when not globally installed: `skills/byte-reframe/scripts/reframe_check.py`.
-- Keep all external citations strictly verified from opened files or pages (`unslop`: no filler, no ungrounded claims).
+- `python3 -B "$HOME/.agents/skills/byte-reframe/scripts/reframe_check.py" --recommend --project . --json` returns the selection policy and available local comparison summaries. It ignores legacy task text. The host can pass repeatable `--method NAME` labels. Any custom label is allowed.
+- `--mode light` or `--mode full` selects a report format only when requested. `--check-file REPORT --mode full` scans an existing report for section cues. This cannot judge quality or trigger a method.
+- `scripts/skill_hooks.py` exposes project skills and opt-outs. An available method is never permission for external actions.

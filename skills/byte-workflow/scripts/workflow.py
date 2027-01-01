@@ -1094,8 +1094,11 @@ def mutate(args):
             verify_history(workflow, root)
             require(state_path.read_bytes() == state_bytes, "state changed before repair commit")
         atomic(state_path, state)
-        return {"revision": workflow["revision"], "outcome_id": outcome["id"], "status": outcome["status"],
-                "step": workflow["step"], "iteration": workflow["iteration"], "owner_session": state["owner_session"]}
+        result = {"revision": workflow["revision"], "outcome_id": outcome["id"], "status": outcome["status"],
+                  "step": workflow["step"], "iteration": workflow["iteration"], "owner_session": state["owner_session"]}
+        if command == "advance" and "methodOutcome" in value:
+            result["_measurement"] = ref
+        return result
 
 
 def init(args):
@@ -1381,11 +1384,17 @@ def main(argv=None):
         else:
             nonempty(args.event_id, "event ID")
             result = mutate(args)
-            if args.command == "advance" and result.get("status") == "complete":
-                # Advice only after successful durable acceptance. Preserve standalone installs.
+            measurement = result.pop("_measurement", None)
+            if args.command == "advance" and (measurement or result.get("status") == "complete"):
+                # Persisted state and acceptance are independent of optional local learning.
                 try:
                     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "byte-evolve/scripts"))
                     import learning
+                    if measurement and learning.summary(args.project).get("enabled"):
+                        try:
+                            result["observation"] = learning.observe_accepted(args.project, measurement)
+                        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+                            result["observation"] = {"error": "check-local-measurement"}
                     result["learning"] = learning.summary(args.project)
                 except (ImportError, AttributeError, OSError):
                     result["learning"] = {"enabled": False, "error": "learning-unavailable"}

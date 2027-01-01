@@ -9,7 +9,7 @@ Audit and continuously evolve Byte projects, roles, and skills from verified pro
 
 ## Task learning by default
 
-Use [the four learning decisions](references/learning.md) throughout work. Fix the outcome, challenge the premise behind the method, follow changes through affected consumers, and check later transfer. Implement demonstrated improvements at the source within authorization. Repeated failure calls for revising the check itself. Skip empty reports and automatic rule growth. Review pending receipts with `scripts/learning.py status`. Use `scripts/impact.py` for source change analysis.
+Use [task learning](references/learning.md) without waiting for a prompt. Match local `learning.py status` evidence by the actual problem and stakes. For meaningful measured comparisons run `learning.py observe --proof FILE`. Preserve neutral and worse outcomes. Inspect conflicts before reusing a combination. For verified improvements, fix the outcome and the underlying method, check affected consumers and test transfer on later matching tasks. Revisit the check when it misses a regression. Keep private evidence local and skip routine logs.
 
 ## 1. Zero-Cron Automatic Self-Evolution
 
@@ -29,12 +29,12 @@ python3 -B "$HOME/.agents/skills/byte-evolve/scripts/self_evolve.py" pulse --pro
 ## 2. Core Principles (Keep the Model Free)
 
 - Remove obsolete constraints instead of piling on prose; keep project hard boundaries, ownership, and verifiable acceptance, leaving reasoning and tool choice free.
-- When a verified improvement can transfer, use the `correct` elimination ladder (**architecture → types → rule/lint naming the fix → behavior test proven on a real past mistake → minimal prose last**) and never keep duplicate prose beside a verified check.
+- Use the simplest durable solution for a verified issue. Options include a better interface, implementation, test, skill or example. Remove redundant guidance.
 - Sink mechanically checkable invariants into `.byte-os/rules.json` with anti-vacuous positive/negative controls and verify via:
   `python3 "$HOME/.agents/skills/byte-evolve/scripts/audit_docs.py" hygiene --project . --check-update --verify-controls`
 - Run instruction/skill ablations using strict blinding (no `eval/test/judge/score/candidate` leaks, A/B order swap, verbosity check, negative-control task; see [prose-ablation-and-invariants](references/prose-ablation-and-invariants.md)).
 - **Generalize-Before-Specialize (Open-Closed Core–Overlay)**: Put reusable improvements in the narrowest maintained owner. Byte core owns cross-domain mechanisms. Mount project-specific skills via YAML frontmatter `hooks:` (self-registering) or `.byte-os/program.json#skillHooks` across core slots (`team_compose`, `pre_analysis`, `seminar_open`, `pre_handoff`, `pre_review`, `post_decision`) or any custom slot (no closed-world slot cap).
-- Exposes `reframeSignal` (auto-detecting `governance_stall` / holds) and `featureUtilization` (flagging unused policies, broken/unmounted `skillHooks`, unclosed feedback, or stale open seminars) so `byte-do` and `byte-bridge` close loops without silent drops.
+- `reframeSignal` describes the project default. Assess any event hints in context. Text matches are unverified observations. They cannot select a method or establish a failure.
 - Keep personal preferences and private examples local. Share only validated, portable mechanisms.
 
 ## 3. Governance Toolkit Index

@@ -44,5 +44,5 @@ python3 -B "$HOME/.agents/skills/byte-bridge/scripts/seminar_ctl.py" dispatch-ro
 python3 -B "$HOME/.agents/skills/byte-bridge/scripts/seminar_ctl.py" close --project . --room <room-id> --summary "共识与排程定案"
 ```
 
-- `open` & `dispatch-round` automatically attach [unanchored-reframe](references/unanchored-reframe.md) (`Full/Light`) checks and autonomous convergence prompts; `evaluate` detects `governance_stall` alongside `repeated_hold`/`decision_pivot`.
-- `close` automatically logs `[reframe:<mode>][seminar]` into `.byte-os/decisions.tsv` when present so authorized decisions finalize without pausing on the user, while `zero_token_watch.py` wakes on new `seminar_posts`.
+- In `auto`, each participant selects useful methods for the actual question. [Examples](references/unanchored-reframe.md) and project skills are available as needed. Explicit `--reframe light|full|skip` formats remain available. `evaluate` keeps unverified text hints separate from structured requests and room activity.
+- `close` records a seminar decision in an existing ledger. Only explicitly selected report formats get a format tag. No method grants additional authority.
